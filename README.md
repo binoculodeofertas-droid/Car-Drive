@@ -1,15 +1,18 @@
-# Car-Drive-
+# Car Drive
 
-Jogo de mundo aberto muito missões.
+Jogo de mundo aberto para Android feito na Godot 4.4 (versão 0.2).
 
-Jogo 3D nativo para Android (Java + OpenGL ES 2.0, sem bibliotecas externas).
+## Já tem
+- Carro 3D com suspensão, direção, freio de mão (drift) e batidas
+- Bairro com 36 quarteirões, parques, trânsito e ciclo de dia e noite
+- Missões de entrega, táxi, corrida e coleta, com progresso salvo
+- Menu, minimapa, velocímetro, sons e controles de toque
 
-## Jogar
-- Botões ◀ ▶ para virar, ACEL e FREIO (segure o freio para dar ré).
-- Siga a seta verde ou o minimapa.
-- Missões em sequência: entrega (R$ 150), corrida (R$ 200) e coleta de moedas (R$ 300).
+## Gerar o APK
+Cada envio para a `main` roda **Actions → Gerar APK**. Baixe **CarDrive-apk** em *Artifacts*.
 
-## Gerar o APK no GitHub
-1. Abra a aba **Actions** e escolha **Gerar APK** (roda a cada envio para a `main`).
-2. Abra a execução concluída e baixe **CarDrive-apk** em *Artifacts*.
-3. Extraia o ZIP e instale o `app-debug.apk` no celular.
+A chave em `keystore/` é só para testes. Para publicar na Play Store, crie uma chave própria e não a envie ao repositório.
+
+## Créditos
+- Modelos 3D: KayKit City Builder Bits, de Kay Lousberg (CC0)
+- Sons: Kenney (CC0)
