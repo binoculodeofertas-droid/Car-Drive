@@ -3,6 +3,8 @@ extends VehicleBody3D
 
 signal crashed(strength: float)
 
+var lights: Array[SpotLight3D] = []
+
 const SCALE := 5.0
 const TOP_SPEED := 42.0   # m/s, cerca de 150 km/h
 
@@ -54,6 +56,17 @@ func _ready() -> void:
 	shape.shape = box
 	shape.position = Vector3(0, 0.65, 0)
 	add_child(shape)
+	for side in [-0.65, 0.65]:
+		var light := SpotLight3D.new()
+		light.position = Vector3(side, 0.8, 2.3)
+		light.rotation = Vector3(-0.12, PI, 0)
+		light.spot_range = 32.0
+		light.light_energy = 4.0
+		light.spot_angle = 30.0
+		light.light_color = Color(1.0, 0.95, 0.82)
+		light.visible = false
+		add_child(light)
+		lights.append(light)
 	contact_monitor = true
 	max_contacts_reported = 4
 	body_entered.connect(_on_hit)
@@ -95,3 +108,4 @@ func reset_to(pos: Vector3, yaw: float) -> void:
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), pos)
+	reset_physics_interpolation()

@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 env:
   GODOT: 4.4.1
 
@@ -39,11 +42,15 @@ jobs:
       - name: Exportar o APK
         run: |
           mkdir -p build
+          sed -i "s|^version/code=.*|version/code=$((GITHUB_RUN_NUMBER + 10))|" export_presets.cfg
           /tmp/godot --headless --import
           /tmp/godot --headless --export-debug Android build/CarDrive.apk
           test -s build/CarDrive.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: CarDrive-apk
-          path: build/CarDrive.apk
-          if-no-files-found: error
+      - name: Publicar o APK para download direto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-$GITHUB_RUN_NUMBER" build/CarDrive.apk \
+            --title "Car Drive (build $GITHUB_RUN_NUMBER)" \
+            --notes "Baixe o CarDrive.apk e instale no Android." \
+            --target "$GITHUB_SHA" --latest

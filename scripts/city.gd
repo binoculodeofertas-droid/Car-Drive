@@ -1,6 +1,7 @@
 extends Node3D
 ## Monta o bairro em grade: ruas, quarteirões, parques, postes e colisões.
 
+const Look := preload("res://scripts/theme.gd")
 const TILE := 16.0
 const BLOCKS := 6
 const TILES := BLOCKS * 3 + 1
@@ -8,7 +9,7 @@ const SIZE := TILES * TILE
 
 var buildings: Array[Rect2] = []
 var parks: Array[Rect2] = []
-var lamp_material: StandardMaterial3D
+var lamps: Array[Vector3] = []
 var _batches := {}
 var _meshes := {}
 var _solid := StaticBody3D.new()
@@ -35,11 +36,11 @@ static func load_mesh(model: String) -> Mesh:
 	scene.free()
 	return mesh
 
-func _place(model: String, pos: Vector3, angle := 0.0, scale_by := TILE / 2) -> void:
+func _place(model: String, pos: Vector3, angle := 0.0, scale_by := TILE / 2, tall := 1.0) -> void:
 	if not _batches.has(model):
 		_batches[model] = []
 		_meshes[model] = load_mesh(model)
-	var basis := Basis(Vector3.UP, angle).scaled(Vector3.ONE * scale_by)
+	var basis := Basis(Vector3.UP, angle).scaled(Vector3(scale_by, scale_by * tall, scale_by))
 	_batches[model].append(Transform3D(basis, pos))
 
 func _flush() -> void:
@@ -54,13 +55,27 @@ func _flush() -> void:
 		for key in regions:
 			var multi := MultiMesh.new()
 			multi.transform_format = MultiMesh.TRANSFORM_3D
-			multi.mesh = _meshes[model]
+			var tinted: bool = model.begins_with("building_")
+			multi.use_colors = tinted
+			multi.mesh = _tintable(_meshes[model]) if tinted else _meshes[model]
 			multi.instance_count = regions[key].size()
 			for k in regions[key].size():
 				multi.set_instance_transform(k, regions[key][k])
+				if tinted:
+					var o: Vector3 = regions[key][k].origin
+					multi.set_instance_color(k, Look.BUILDING_TINTS[absi(int(o.x * 7 + o.z * 3)) % Look.BUILDING_TINTS.size()])
 			var node := MultiMeshInstance3D.new()
 			node.multimesh = multi
 			add_child(node)
+
+func _tintable(mesh: Mesh) -> Mesh:
+	var copy: Mesh = mesh.duplicate()
+	for i in copy.get_surface_count():
+		var mat: StandardMaterial3D = copy.surface_get_material(i).duplicate()
+		mat.vertex_color_use_as_albedo = true
+		mat.roughness = 0.85
+		copy.surface_set_material(i, mat)
+	return copy
 
 func _box(center: Vector3, size: Vector3) -> void:
 	var shape := CollisionShape3D.new()
@@ -75,7 +90,20 @@ func _ground() -> void:
 	var mesh := PlaneMesh.new()
 	mesh.size = Vector2(SIZE * 3, SIZE * 3)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.33, 0.55, 0.3)
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.02
+	var ramp := Gradient.new()
+	ramp.set_color(0, Look.GRASS_DARK)
+	ramp.set_color(1, Look.GRASS_LIGHT)
+	var texture := NoiseTexture2D.new()
+	texture.width = 256
+	texture.height = 256
+	texture.seamless = true
+	texture.noise = noise
+	texture.color_ramp = ramp
+	mat.albedo_texture = texture
+	mat.uv1_scale = Vector3(8, 8, 8)
+	mat.roughness = 1.0
 	mesh.material = mat
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
@@ -128,7 +156,8 @@ func _blocks() -> void:
 					else:
 						var model := "building_" + "ABCDEFGH"[_rng.randi() % 8]
 						var angle := PI if b == 0 else 0.0
-						_place(model, pos + Vector3(0, -0.7, 0), angle)
+						var tall := _rng.randf_range(0.9, 1.45)
+						_place(model, pos + Vector3(0, -0.7 - 0.8 * (tall - 1.0), 0), angle, TILE / 2, tall)
 						_box(pos + Vector3(0, 8, 0), Vector3(14.4, 16, 14.4))
 			var rect := Rect2(origin.x, origin.z, TILE * 2, TILE * 2)
 			if park:
@@ -152,6 +181,7 @@ func _street_furniture(origin: Vector3) -> void:
 		for spot in [[Vector3(t, 0, 0.6), PI / 2], [Vector3(t, 0, side - 0.6), -PI / 2]]:
 			if k % 2 == 0:
 				_place("streetlight", origin + spot[0], spot[1], 6.0)
+				lamps.append(origin + spot[0] + Basis(Vector3.UP, spot[1]) * Vector3(-1.3, 5.6, 0))
 				_box(origin + spot[0] + Vector3(0, 2, 0), Vector3(0.35, 4, 0.35))
 	_place("firehydrant", origin + Vector3(0.8, 0, 9), 0.0, 4.0)
 	_place("trafficlight_C", origin + Vector3(0.6, 0, 0.6), 0.0, 6.0)
