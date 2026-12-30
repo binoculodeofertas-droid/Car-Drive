@@ -39,18 +39,39 @@ jobs:
           export/android/android_sdk_path = "$ANDROID_HOME"
           export/android/java_sdk_path = "$JAVA_HOME"
           CFG
+      - name: Testes do jogo
+        run: |
+          /tmp/godot --headless --import
+          timeout 600 /tmp/godot --headless --fixed-fps 60 -s res://tests/run_tests.gd 2>&1 | tee testes.log
+          grep -q "FALHAS: 0" testes.log
+          ! grep -q "SCRIPT ERROR" testes.log
       - name: Exportar o APK
         run: |
           mkdir -p build
           sed -i "s|^version/code=.*|version/code=$((GITHUB_RUN_NUMBER + 10))|" export_presets.cfg
-          /tmp/godot --headless --import
-          /tmp/godot --headless --export-debug Android build/CarDrive.apk
-          test -s build/CarDrive.apk
+          /tmp/godot --headless --export-debug Android build/ProtocoloCinza.apk
+          test -s build/ProtocoloCinza.apk
+      - name: Validar o APK
+        run: |
+          tools=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $tools/apksigner verify build/ProtocoloCinza.apk
+          $tools/aapt dump badging build/ProtocoloCinza.apk | grep -E "^package|application-label:"
+      - name: APK de release (só se os Secrets existirem)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "Sem Secrets: release não gerado"; exit 0; fi
+          echo "$KEYSTORE_BASE64" | base64 -d > /tmp/release.keystore
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=/tmp/release.keystore
+          /tmp/godot --headless --export-release Android build/ProtocoloCinza-release.apk
+          rm /tmp/release.keystore
       - name: Publicar o APK para download direto
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-$GITHUB_RUN_NUMBER" build/CarDrive.apk \
-            --title "Car Drive (build $GITHUB_RUN_NUMBER)" \
-            --notes "Baixe o CarDrive.apk e instale no Android." \
+          gh release create "build-$GITHUB_RUN_NUMBER" build/*.apk \
+            --title "Protocolo Cinza (build $GITHUB_RUN_NUMBER)" \
+            --notes "Baixe o ProtocoloCinza.apk e instale no Android." \
             --target "$GITHUB_SHA" --latest
