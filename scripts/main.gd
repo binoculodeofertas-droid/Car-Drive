@@ -1,264 +1,301 @@
 extends Node3D
-## Junta cidade, carro, trânsito, missões, câmera, som, dia e noite.
+## Liga mundo, veículo, missões, câmera, som, clima e telas.
 
-const City := preload("res://scripts/city.gd")
-const Car := preload("res://scripts/car.gd")
-const Traffic := preload("res://scripts/traffic.gd")
-const Missions := preload("res://scripts/missions.gd")
+const City := preload("res://scripts/world/city.gd")
+const Traffic := preload("res://scripts/world/traffic.gd")
+const Car := preload("res://scripts/vehicles/car.gd")
+const Missions := preload("res://scripts/core/missions.gd")
+const GameState := preload("res://scripts/core/game_state.gd")
+const Vehicles := preload("res://scripts/data/vehicles.gd")
+const Campaign := preload("res://scripts/data/campaign.gd")
 const Hud := preload("res://scripts/ui/hud.gd")
+const Menu := preload("res://scripts/ui/menu.gd")
 const Look := preload("res://scripts/theme.gd")
 const Quality := preload("res://scripts/render/quality.gd")
 const Scenery := preload("res://scripts/render/scenery.gd")
+const Sky3D := preload("res://scripts/render/sky.gd")
 const Effects := preload("res://scripts/vfx/effects.gd")
+const Water := preload("res://scripts/vfx/water.gd")
+const Sound := preload("res://scripts/audio/audio.gd")
+const Rig := preload("res://scripts/camera/rig.gd")
 
-const SAVE := "user://save.json"
-const DAY_LENGTH := 420.0
+const SPAWN := Vector3(4.4, 0.4, 24)
 
+var state := GameState.new()
 var city: Node3D
 var scenery: Node3D
+var sky: Node3D
 var effects: Node3D
+var water: Node3D
+var sound: Node
 var quality: Node
-var _shake := 0.0
-var _money := 0
-var car: VehicleBody3D
-var missions: Node
+var camera: Camera3D
+var missions: Node3D
 var hud: Control
-var camera := Camera3D.new()
-var sun := DirectionalLight3D.new()
-var env := Environment.new()
-var sky := ProceduralSkyMaterial.new()
+var menu: Control
+var car: VehicleBody3D
+var traffic: Array = []
 var markers: Array[MeshInstance3D] = []
-var engine_sound: AudioStreamPlayer
-var skid_sound: AudioStreamPlayer
-var crash_sound: AudioStreamPlayer
-var clock := 0.25
+var siren := false
+var playing := false
+var _beacons: Array[OmniLight3D] = []
 var _flipped := 0.0
+var _was_wet := false
 
 func _ready() -> void:
-	_sky()
-	city = City.new()
-	add_child(city)
-	car = Car.new()
-	add_child(car)
-	car.reset_to(Vector3(City.TILE / 2 - 3.6, 0.3, 24), 0)
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	state.load_game()
+	sky = _child(Sky3D.new())
+	city = _child(City.new())
 	scenery = Scenery.new()
 	scenery.city = city
-	add_child(scenery)
-	effects = Effects.new()
-	effects.car = car
-	add_child(effects)
+	_child(scenery)
+	effects = _child(Effects.new())
+	water = _child(Water.new())
+	sound = _child(Sound.new())
+	camera = _child(Rig.new())
 	quality = Quality.new()
-	quality.sun = sun
-	quality.changed.connect(effects.set_low)
-	add_child(quality)
-	_traffic()
+	quality.state = state
+	quality.sun = sky.sun
+	quality.changed.connect(_on_quality)
+	_child(quality)
 	missions = Missions.new()
-	missions.car = car
-	add_child(missions)
-	_load()
+	missions.state = state
+	_child(missions)
+	spawn(state.vehicle)
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	hud = Hud.new()
-	hud.car = car
-	hud.city = city
-	hud.missions = missions
-	hud.quality = quality
+	hud.main = self
+	hud.process_mode = Node.PROCESS_MODE_ALWAYS
+	layer.add_child(hud)
+	menu = Menu.new()
+	menu.main = self
+	menu.process_mode = Node.PROCESS_MODE_ALWAYS
+	layer.add_child(menu)
 	missions.message.connect(hud.show_message)
 	missions.progressed.connect(_on_progress)
-	missions.start()
-	_money = missions.money
-	layer.add_child(hud)
-	hud.play_pressed.connect(func(): get_tree().paused = false)
-	hud.reset_pressed.connect(_unflip)
-	process_mode = Node.PROCESS_MODE_ALWAYS
-	for node in [city, car, missions, scenery, effects]:
-		node.process_mode = Node.PROCESS_MODE_PAUSABLE
-	camera.far = 600.0
-	camera.fov = 68.0
-	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	add_child(camera)
-	camera.global_position = car.global_position + Vector3(0, 4, -9)
-	camera.look_at(car.global_position + Vector3(0, 1.2, 0))
-	_sounds()
+	missions.ended.connect(_on_ended)
+	apply_settings()
+	menu.open("home")
 	get_tree().paused = true
 
-func _sky() -> void:
-	var sky_resource := Sky.new()
-	sky_resource.sky_material = sky
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky_resource
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.95
-	env.tonemap_white = 1.6
-	env.fog_enabled = true
-	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin = 120.0
-	env.fog_depth_end = 450.0
-	var world := WorldEnvironment.new()
-	world.environment = env
-	add_child(world)
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 70.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.shadow_opacity = 0.75
-	sun.shadow_blur = 1.5
-	add_child(sun)
+func _child(node: Node) -> Node:
+	node.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(node)
+	return node
 
-func _daylight(delta: float) -> void:
-	clock = fmod(clock + delta / DAY_LENGTH, 1.0)
-	var height := sin(clock * TAU)
-	var day := clampf(height * 2.5 + 0.5, 0.0, 1.0)
-	var dusk := clampf(1.0 - absf(height) * 3.0, 0.0, 1.0)
-	sun.rotation = Vector3(-maxf(0.25, absf(height)) * 1.2, clock * TAU * 0.5, 0)
-	sun.light_energy = lerpf(0.25, 0.85, day)
-	sun.light_color = Color(0.55, 0.65, 1.0).lerp(Color(1.0, 0.9, 0.76), day).lerp(Color(1.0, 0.6, 0.35), dusk * 0.6)
-	var top := Color(0.03, 0.05, 0.12).lerp(Color(0.25, 0.48, 0.85), day)
-	var horizon := Color(0.1, 0.13, 0.24).lerp(Color(0.66, 0.79, 0.93), day).lerp(Color(0.95, 0.55, 0.35), dusk * 0.7)
-	sky.sky_top_color = top
-	sky.sky_horizon_color = horizon
-	sky.ground_horizon_color = horizon
-	sky.ground_bottom_color = top
-	env.ambient_light_color = Color(0.48, 0.54, 0.8).lerp(Color(0.66, 0.68, 0.76), day)
-	env.ambient_light_energy = 0.6
-	env.fog_light_color = horizon
-	if scenery:
-		scenery.set_night(1.0 - day)
-		for light in car.lights:
-			light.visible = day < 0.35
+## Troca o veículo do jogador.
+func spawn(id: String, pos := SPAWN, yaw := 0.0) -> void:
+	if is_instance_valid(car):
+		state.integrity[car.id] = car.integrity
+		remove_child(car)
+		car.queue_free()
+	car = Car.new()
+	car.id = id
+	_child(car)
+	car.integrity = maxf(40.0, float(state.integrity.get(id, 100.0)))
+	car.reset_to(pos, yaw)
+	car.crashed.connect(_on_crash)
+	effects.car = car
+	camera.car = car
+	missions.car = car
+	for bot in traffic:
+		bot.player = car
+	siren = false
+	water.active = false
+	_beacons.clear()
+	if id == "POLICE_SUV":
+		for k in 2:
+			var light := OmniLight3D.new()
+			light.light_color = Color(1, 0.15, 0.2) if k == 0 else Color(0.2, 0.35, 1)
+			light.position = Vector3(-0.6 + k * 1.2, 2.6, 0)
+			light.omni_range = 11.0
+			light.light_energy = 0.0
+			car.add_child(light)
+			_beacons.append(light)
+	camera.snap()
 
-func _traffic() -> void:
-	var models := ["car_taxi", "car_police", "car_hatchback", "car_stationwagon"]
-	var starts := []
-	for j in range(1, City.BLOCKS + 1):
-		starts.append([Vector2i(1, j), Vector2i(2, j)])
-		starts.append([Vector2i(j, City.BLOCKS), Vector2i(j, City.BLOCKS - 1)])
-		starts.append([Vector2i(City.BLOCKS - 1, j - 1), Vector2i(City.BLOCKS - 1, j)])
-	var all := []
-	for k in starts.size():
-		var t := Traffic.new()
-		t.model = models[k % models.size()]
-		t.player = car
-		t.setup(starts[k][0], starts[k][1], k + 1)
-		t.process_mode = Node.PROCESS_MODE_PAUSABLE
-		add_child(t)
-		all.append(t)
-	for t in all:
-		t.others = all
+func _traffic(count: int) -> void:
+	if traffic.size() == count:
+		return
+	for bot in traffic:
+		bot.queue_free()
+	traffic.clear()
+	var models := ["taxi", "sedan", "suv", "van", "delivery", "truck"]
+	for k in count:
+		var bot := Traffic.new()
+		bot.model = models[k % models.size()]
+		bot.player = car
+		var row := 1 + (k / 2) % City.BLOCKS
+		var from := Vector2i(1 + (k % 2) * 3, row)
+		bot.setup(from, from + Vector2i(1, 0), k + 1)
+		_child(bot)
+		traffic.append(bot)
+	for bot in traffic:
+		bot.others = traffic
 
-func _sounds() -> void:
-	var make := func(path: String, loop: bool) -> AudioStreamPlayer:
-		var player := AudioStreamPlayer.new()
-		var stream: AudioStreamOggVorbis = load(path)
-		stream.loop = loop
-		player.stream = stream
-		add_child(player)
-		return player
-	engine_sound = make.call("res://assets/audio/engine.ogg", true)
-	skid_sound = make.call("res://assets/audio/skid.ogg", true)
-	crash_sound = make.call("res://assets/audio/impact.ogg", false)
-	engine_sound.play()
-	skid_sound.volume_db = -80
-	skid_sound.play()
-	car.crashed.connect(func(strength: float):
-		crash_sound.volume_db = linear_to_db(strength)
-		crash_sound.play()
-		effects.sparks(car.global_position + car.global_transform.basis.z * 2.0 + Vector3.UP * 0.6)
-		hud.flash(Look.DANGER, strength * 0.35)
-		if quality.shake:
-			_shake = strength * 0.7
-		if strength > 0.45:
-			_hit_stop())
+func _on_quality(level: int) -> void:
+	effects.set_low(level <= 1)
+	_traffic([0, 8, 12, 18, 24][level])
 
-func _hit_stop() -> void:
-	Engine.time_scale = 0.08
-	await get_tree().create_timer(0.07, true, false, true).timeout
-	Engine.time_scale = 1.0
+func apply_settings() -> void:
+	quality.apply()
+	sound.set_volume(int(state.settings.volume))
+	sky.choice = int(state.settings.time)
+	sky.raining = bool(state.settings.rain)
+	camera.sensitivity = float(state.settings.sensitivity)
+	city.set_wet(sky.raining)
+	_was_wet = sky.raining
+	sky.update(0.0, camera.global_position)
+
+func _resume() -> void:
+	playing = true
+	get_tree().paused = false
+	menu.close()
+
+func start_free() -> void:
+	missions.clear()
+	spawn(state.vehicle)
+	_resume()
+	hud.show_message("Modo livre: explore Porto Sul")
+
+func start_mission(data: Dictionary) -> void:
+	var id: String = state.vehicle
+	if data["class"] != "":
+		state.operator = data["class"]
+		id = Vehicles.CLASSES[data["class"]].vehicle
+		state.vehicle = id
+	spawn(id)
+	_resume()
+	missions.start(data)
+
+func pause() -> void:
+	if not playing:
+		return
+	playing = false
+	get_tree().paused = true
+	hud.release()
+	menu.open("pause")
+
+func resume() -> void:
+	_resume()
+
+func quit_to_menu() -> void:
+	missions.clear()
+	playing = false
+	state.integrity[car.id] = car.integrity
+	state.save()
+	menu.open("home")
+
+func _on_ended(success: bool, _value: int) -> void:
+	var data: Dictionary = missions.data.duplicate()
+	if success:
+		effects.shine(car.global_position + Vector3.UP * 2)
+		hud.flash(Look.GOOD, 0.22)
+	state.integrity[car.id] = car.integrity
+	state.save()
+	await get_tree().create_timer(2.2).timeout
+	if playing and not missions.active():
+		playing = false
+		get_tree().paused = true
+		hud.release()
+		menu.result(success, hud.last_message, hud.last_mission)
+
+func _on_crash(strength: float, local: Vector3) -> void:
+	sound.hit(strength)
+	effects.sparks(car.global_position + car.global_transform.basis * local + Vector3.UP * 0.6)
+	hud.flash(Look.DANGER, strength * 0.35)
+	if state.settings.shake:
+		camera.shake = strength * 0.7
+	if strength > 0.45:
+		_debris(local)
+		Engine.time_scale = 0.08
+		await get_tree().create_timer(0.07, true, false, true).timeout
+		Engine.time_scale = 1.0
+
+## Peça que se solta numa batida forte.
+func _debris(local: Vector3) -> void:
+	var piece := RigidBody3D.new()
+	piece.mass = 8.0
+	var visual: Node3D = load("res://assets/vehicles/%s.glb" % ["debris-bumper", "debris-door", "debris-tire"][randi() % 3]).instantiate()
+	visual.scale = Vector3.ONE * 1.6
+	piece.add_child(visual)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.9, 0.3, 0.5)
+	shape.shape = box
+	piece.add_child(shape)
+	_child(piece)
+	piece.global_position = car.global_position + car.global_transform.basis * (local * 1.3) + Vector3.UP * 1.4
+	piece.linear_velocity = car.linear_velocity * 0.6 + Vector3(randf_range(-3, 3), 4, randf_range(-3, 3))
+	piece.angular_velocity = Vector3(randf() * 8, randf() * 8, randf() * 8)
+	get_tree().create_timer(6.0, false).timeout.connect(piece.queue_free)
 
 func _on_progress() -> void:
-	if missions.money > _money:
-		effects.shine(car.global_position + Vector3.UP)
-		hud.flash(Look.GOOD, 0.22)
-	_money = missions.money
+	if missions.active():
+		hud.last_mission = missions.data
 	for m in markers:
 		m.queue_free()
 	markers.clear()
-	for p in missions.targets:
+	for p: Vector3 in missions.targets:
 		var mesh := CylinderMesh.new()
-		mesh.top_radius = 2.2
-		mesh.bottom_radius = 2.2
+		mesh.top_radius = 2.4
+		mesh.bottom_radius = 2.4
 		mesh.height = 14.0
+		mesh.cap_top = false
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color = Color(Look.GOOD, 0.3) if missions.type != Missions.COLLECT else Color(Look.ACCENT, 0.45)
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.albedo_color = Color(Look.GOOD, 0.22)
 		mesh.material = mat
 		var node := MeshInstance3D.new()
 		node.mesh = mesh
 		node.position = p + Vector3(0, 7, 0)
 		add_child(node)
 		markers.append(node)
-	_save()
 
-func _unflip() -> void:
+func action(pressed: bool, held: bool) -> void:
+	match car.id:
+		"POLICE_SUV":
+			if pressed:
+				siren = not siren
+		"RUNNER_COUPE":
+			car.boosting = held
+		"FIRE_TRUCK":
+			water.active = held
+
+func unflip() -> void:
 	var f := car.global_transform.basis.z
 	var pos := car.global_position
-	car.reset_to(Vector3(pos.x, 0.6, pos.z), atan2(f.x, f.z))
-
-func _load() -> void:
-	if not FileAccess.file_exists(SAVE):
-		return
-	var data = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
-	if data is Dictionary:
-		missions.money = int(data.get("money", 0))
-		missions.completed = int(data.get("completed", 0))
-
-func _save() -> void:
-	var file := FileAccess.open(SAVE, FileAccess.WRITE)
-	if file:
-		file.store_string(JSON.stringify({"money": missions.money, "completed": missions.completed}))
+	car.reset_to(Vector3(pos.x, 1.0, pos.z), atan2(f.x, f.z))
 
 func _process(delta: float) -> void:
 	var paused := get_tree().paused
-	if not paused and not hud._playing:
-		get_tree().paused = true
 	car.throttle = 1.0 if hud.held.has("gas") else 0.0
 	car.braking = 1.0 if hud.held.has("brake") else 0.0
 	car.steer_input = (1.0 if hud.held.has("left") else 0.0) - (1.0 if hud.held.has("right") else 0.0)
 	car.handbrake = hud.held.has("hand")
-	_daylight(0.0 if paused else delta)
-
-	_follow(delta)
-	if not paused:
-		quality.watch(delta)
-
-	var speed := absf(car.forward_speed())
-	engine_sound.pitch_scale = 0.7 + speed / 22.0 + car.throttle * 0.15
-	engine_sound.volume_db = -80.0 if paused else lerpf(-14.0, -4.0, car.throttle)
-	skid_sound.volume_db = -8.0 if car.skidding and not paused else -80.0
-
+	car.wet = sky.raining
+	sky.update(0.0 if paused else delta, camera.global_position)
+	scenery.set_night(sky.night)
+	for light in car.lights:
+		light.visible = sky.night > 0.6 or sky.raining
+	for k in _beacons.size():
+		_beacons[k].light_energy = 5.0 if siren and (Time.get_ticks_msec() / 180 + k) % 2 == 0 else 0.0
+	missions.siren = siren
+	sound.update(car, paused, siren, water.active, sky.raining)
+	if paused:
+		return
+	water.spray(car, missions.fires, delta)
+	quality.watch(delta)
 	_flipped = _flipped + delta if car.global_transform.basis.y.y < 0.3 else 0.0
 	if _flipped > 2.5 or car.global_position.y < -5:
-		_unflip()
+		unflip()
 		_flipped = 0.0
 
-func _follow(delta: float) -> void:
-	var t := car.get_global_transform_interpolated()
-	var forward := t.basis.z
-	forward.y = 0
-	forward = forward.normalized()
-	var rush := clampf(absf(car.forward_speed()) / 40.0, 0.0, 1.0)
-	var portrait := get_viewport().get_visible_rect().size.aspect() < 1.0
-	var distance := (12.0 if portrait else 8.4) + rush * 2.2
-	var look := t.origin + Vector3(0, 1.4, 0)
-	var wanted := t.origin - forward * distance + Vector3(0, 3.8 + rush * 0.6, 0)
-	var query := PhysicsRayQueryParameters3D.create(look, wanted, 1, [car.get_rid()])
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if hit and hit.collider is StaticBody3D:
-		wanted = hit.position.lerp(look, 0.1)
-	camera.global_position = camera.global_position.lerp(wanted, 1.0 - exp(-8.0 * delta))
-	camera.look_at(look + forward * 4.0)
-	camera.fov = lerpf(camera.fov, 66.0 + rush * 14.0, 1.0 - exp(-4.0 * delta))
-	_shake = move_toward(_shake, 0.0, delta * 2.0)
-	camera.h_offset = randf_range(-_shake, _shake) * 0.35
-	camera.v_offset = randf_range(-_shake, _shake) * 0.35
+func _notification(what: int) -> void:
+	# Botão voltar do Android e app em segundo plano pausam o jogo.
+	if what in [NOTIFICATION_WM_GO_BACK_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and is_instance_valid(menu):
+		pause()

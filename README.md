@@ -1,15 +1,9 @@
-# Car Drive
+# Protocolo Cinza
 
-Jogo de mundo aberto para Android feito na Godot 4.4 (versão 0.3).
-
-## Já tem
-- Carro 3D com suspensão, direção, freio de mão (drift) e batidas
-- Bairro com 36 quarteirões, parques, trânsito e ciclo de dia e noite
-- Missões de entrega, táxi, corrida e coleta, com progresso salvo
-- Menu, minimapa, velocímetro, sons e controles de toque
+Jogo de mundo aberto para Android feito na Godot 4.4. Veja o [relatório](docs/RELATORIO.md) com o que está pronto e o que falta.
 
 ## Baixar o APK
-[CarDrive.apk mais recente](https://github.com/binoculodeofertas-droid/Car-Drive/releases/latest/download/CarDrive.apk). Cada envio para a `main` gera uma nova versão.
+[ProtocoloCinza.apk mais recente](https://github.com/binoculodeofertas-droid/Car-Drive/releases/latest/download/ProtocoloCinza.apk). Cada envio para a `main` gera uma nova versão.
 
 ## Como testar
 - Ligue **Mostrar FPS** no menu e dirija por 5 minutos; o ideal é ficar perto de 60.
@@ -20,4 +14,4 @@ A chave em `keystore/` é só para testes. Para publicar na Play Store, crie uma
 
 ## Créditos
 - Modelos 3D: KayKit City Builder Bits, de Kay Lousberg (CC0)
-- Sons: Kenney (CC0)
+- Veículos (Car Kit) e sons: Kenney (CC0)

@@ -1,11 +1,12 @@
 extends Node3D
 ## Enfeites do cenário: árvores, lâmpadas que acendem à noite, carros estacionados e nuvens.
 
-const City := preload("res://scripts/city.gd")
+const City := preload("res://scripts/world/city.gd")
 const Look := preload("res://scripts/theme.gd")
 
 var city: Node3D
 var lamp := StandardMaterial3D.new()
+var pool := StandardMaterial3D.new()
 var _clouds := Node3D.new()
 var _rng := RandomNumberGenerator.new()
 
@@ -15,6 +16,7 @@ func _ready() -> void:
 	_lamps()
 	_parked()
 	_sky_clouds()
+	_port()
 
 func _multi(mesh: Mesh, transforms: Array, colors: Array = []) -> void:
 	# Agrupa por região para o que está longe ou fora da tela não ser desenhado.
@@ -56,7 +58,7 @@ func _trees() -> void:
 	for i in 420:
 		var along := _rng.randf_range(-60, City.SIZE + 60)
 		var out := _rng.randf_range(20, 60)
-		var side := i % 4
+		var side: int = [0, 2, 3][i % 3]
 		var p := Vector3(along, -0.9, -out) if side == 0 else Vector3(along, -0.9, City.SIZE + out)
 		if side >= 2:
 			p = Vector3(-out if side == 2 else City.SIZE + out, -0.9, along)
@@ -99,12 +101,33 @@ func _lamps() -> void:
 	for p: Vector3 in city.lamps:
 		list.append(Transform3D(Basis(), p))
 	_multi(bulb, list)
+	# Mancha de luz no chão sob cada poste.
+	var gradient := Gradient.new()
+	gradient.set_color(0, Color(1.0, 0.75, 0.4, 0.55))
+	gradient.set_color(1, Color(1.0, 0.7, 0.3, 0.0))
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	pool.albedo_texture = texture
+	pool.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pool.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pool.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	var disc := PlaneMesh.new()
+	disc.size = Vector2(9, 9)
+	disc.material = pool
+	var floor_list := []
+	for p: Vector3 in city.lamps:
+		floor_list.append(Transform3D(Basis(), Vector3(p.x, 0.07, p.z)))
+	_multi(disc, floor_list)
 
 func set_night(night: float) -> void:
 	lamp.emission_energy_multiplier = night * 3.0
+	pool.albedo_color.a = night * 0.8
 
 func _parked() -> void:
-	var models := ["car_sedan", "car_hatchback", "car_stationwagon", "car_taxi"]
+	var models := ["sedan", "suv", "van", "taxi"]
 	var solid := StaticBody3D.new()
 	add_child(solid)
 	for i in City.BLOCKS:
@@ -112,9 +135,9 @@ func _parked() -> void:
 			if _rng.randf() > 0.55:
 				continue
 			# Junto ao meio-fio, fora da faixa por onde o trânsito passa.
-			var pos := Vector3((i * 3 + 1) * City.TILE - 1.4, 0.36, (j * 3 + 1) * City.TILE + _rng.randf_range(9, 23))
-			var car: Node3D = load("res://assets/city/%s.gltf" % models[_rng.randi() % models.size()]).instantiate()
-			car.scale = Vector3.ONE * 5.0
+			var pos := Vector3((i * 3 + 1) * City.TILE - 1.4, 0.0, (j * 3 + 1) * City.TILE + _rng.randf_range(9, 23))
+			var car: Node3D = load("res://assets/vehicles/%s.glb" % models[_rng.randi() % models.size()]).instantiate()
+			car.scale = Vector3.ONE * 1.7
 			car.position = pos
 			add_child(car)
 			var shape := CollisionShape3D.new()
@@ -152,3 +175,43 @@ func _process(delta: float) -> void:
 		part.position.x += delta * 1.2
 		if part.position.x > City.SIZE + 200:
 			part.position.x = -200
+
+## Orla portuária ao sul: cais, água, contêineres e guindastes.
+func _port() -> void:
+	var edge := City.SIZE + City.TILE
+	var quay := BoxMesh.new()
+	quay.size = Vector3(City.SIZE + 160, 0.3, 46)
+	quay.material = _flat(Color("6d7278"))
+	_multi(quay, [Transform3D(Basis(), Vector3(City.SIZE / 2, -0.95, edge + 23))])
+	var water := PlaneMesh.new()
+	water.size = Vector2(City.SIZE * 3, 260)
+	var sea := _flat(Color("1f5c73"))
+	sea.roughness = 0.08
+	sea.metallic = 0.6
+	water.material = sea
+	_multi(water, [Transform3D(Basis(), Vector3(City.SIZE / 2, -0.85, edge + 176))])
+	var box := BoxMesh.new()
+	box.size = Vector3(6.0, 2.6, 2.4)
+	box.material = _flat(Color.WHITE, true)
+	var places := []
+	var colors := []
+	var paint := [Color("b5473a"), Color("2f6690"), Color("d99a2b"), Color("4f8a5b"), Color("8d99ae")]
+	for i in 220:
+		var base := Vector3(_rng.randi_range(0, 46) * 6.4, 0, edge + 6 + _rng.randi_range(0, 7) * 3.2)
+		for level in _rng.randi_range(1, 4):
+			places.append(Transform3D(Basis(), base + Vector3(0, 0.5 + level * 2.65 - 2.65, 0)))
+			colors.append(paint[_rng.randi() % paint.size()])
+	_multi(box, places, colors)
+	var beam := BoxMesh.new()
+	beam.size = Vector3.ONE
+	beam.material = _flat(Color("e0a526"))
+	var parts := []
+	for i in 4:
+		var x := 40.0 + i * 82.0
+		var z := edge + 40
+		for leg in [Vector3(-6, 0, -3), Vector3(6, 0, -3), Vector3(-6, 0, 3), Vector3(6, 0, 3)]:
+			parts.append(Transform3D(Basis().scaled(Vector3(0.9, 34, 0.9)), Vector3(x, 16, z) + leg))
+		parts.append(Transform3D(Basis().scaled(Vector3(14, 2.2, 8)), Vector3(x, 34, z)))
+		parts.append(Transform3D(Basis().scaled(Vector3(1.6, 1.6, 44)), Vector3(x, 36, z + 8)))
+		parts.append(Transform3D(Basis().scaled(Vector3(0.2, 16, 0.2)), Vector3(x, 28, z + 24)))
+	_multi(beam, parts)

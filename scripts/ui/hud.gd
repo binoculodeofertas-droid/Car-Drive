@@ -1,107 +1,35 @@
 extends Control
-## Menu, pausa, painel, minimapa e controles de toque.
+## Painel de jogo, minimapa e controles de toque.
 
-signal play_pressed
-signal reset_pressed
-
-const City := preload("res://scripts/city.gd")
+const City := preload("res://scripts/world/city.gd")
 const Look := preload("res://scripts/theme.gd")
+const Vehicles := preload("res://scripts/data/vehicles.gd")
 
-var car: VehicleBody3D
-var missions: Node
-var city: Node3D
-var quality: Node
+const ACTIONS := {"FIRE_TRUCK": "ÁGUA", "POLICE_SUV": "SIRENE", "RUNNER_COUPE": "NITRO"}
+
+var main: Node
 var held := {}
+var last_message := ""
+var last_mission := {}
 var _touches := {}
 var _message := ""
 var _message_time := 0.0
 var _flash := Color(0, 0, 0, 0)
-var _menu: ColorRect
-var _title: Label
-var _play_button: Button
-var _quality_button: Button
-var _shake_button: Button
-var _fps_button: Button
-var _playing := false
-var _shown_money := 0.0
 var _safe := Rect2()
 var _panel := Look.box(Look.PANEL)
 
 func _ready() -> void:
 	size = get_viewport_rect().size
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	theme = Look.ui_theme()
-	_shown_money = missions.money
-	_build_menu()
 
-func _button(parent: Node, text: String, action: Callable) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.custom_minimum_size = Vector2(520, 78)
-	button.pressed.connect(action)
-	parent.add_child(button)
-	return button
-
-func _build_menu() -> void:
-	_menu = ColorRect.new()
-	_menu.color = Color(Look.INK, 0.74)
-	_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(_menu)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_menu.add_child(center)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 16)
-	center.add_child(box)
-	_title = Label.new()
-	_title.text = "CAR DRIVE"
-	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title.add_theme_font_size_override("font_size", 92)
-	_title.add_theme_color_override("font_color", Look.ACCENT)
-	box.add_child(_title)
-	_play_button = _button(box, "Jogar", _play)
-	_quality_button = _button(box, "", func():
-		quality.next_mode()
-		_labels())
-	_shake_button = _button(box, "", func():
-		quality.shake = not quality.shake
-		quality.save()
-		_labels())
-	_fps_button = _button(box, "", func():
-		quality.show_fps = not quality.show_fps
-		quality.save()
-		_labels())
-	_button(box, "Sair", func(): get_tree().quit())
-	_labels()
-
-func _labels() -> void:
-	_quality_button.text = "Gráficos: " + quality.NAMES[quality.mode]
-	_shake_button.text = "Tremor da tela: " + ("Ligado" if quality.shake else "Desligado")
-	_fps_button.text = "Mostrar FPS: " + ("Sim" if quality.show_fps else "Não")
-
-func _play() -> void:
-	_playing = true
-	play_pressed.emit()
-	var tween := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tween.tween_property(_menu, "modulate:a", 0.0, Look.FADE)
-	tween.tween_callback(_menu.hide)
-
-func open_menu() -> void:
-	_playing = false
+func release() -> void:
 	_touches.clear()
 	held.clear()
-	_title.text = "PAUSA"
-	_play_button.text = "Continuar"
-	_menu.show()
-	create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).tween_property(_menu, "modulate:a", 1.0, Look.FADE)
+	main.action(false, false)
 	queue_redraw()
 
-func _notification(what: int) -> void:
-	# Botão voltar do Android e app em segundo plano pausam o jogo.
-	if what in [NOTIFICATION_WM_GO_BACK_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and _playing:
-		open_menu()
-
 func show_message(text: String) -> void:
+	last_message = text
 	_message = text
 	_message_time = 3.0
 
@@ -121,50 +49,70 @@ func _safe_area() -> Rect2:
 func _buttons() -> Dictionary:
 	var a := _safe.position
 	var b := _safe.end
-	return {
+	var list := {
 		"left": [Vector2(a.x + 122, b.y - 126), 86.0],
 		"right": [Vector2(a.x + 318, b.y - 126), 86.0],
 		"gas": [Vector2(b.x - 124, b.y - 148), 98.0],
 		"brake": [Vector2(b.x - 342, b.y - 108), 80.0],
 		"hand": [Vector2(b.x - 130, b.y - 362), 62.0],
-		"reset": [Vector2(b.x - 318, a.y + 60), 36.0],
-		"menu": [Vector2(b.x - 408, a.y + 60), 36.0],
+		"camera": [Vector2(b.x - 318, a.y + 58), 36.0],
+		"reset": [Vector2(b.x - 408, a.y + 58), 36.0],
+		"menu": [Vector2(b.x - 498, a.y + 58), 36.0],
 	}
+	if ACTIONS.has(main.car.id):
+		list["action"] = [Vector2(b.x - 300, b.y - 300), 68.0]
+	return list
 
 func _input(event: InputEvent) -> void:
-	if not _playing:
+	if not main.playing:
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			_touches[event.index] = event.position
 			var buttons := _buttons()
-			if _inside(event.position, buttons["reset"]):
-				reset_pressed.emit()
-			if _inside(event.position, buttons["menu"]):
-				open_menu()
+			var id := _at(event.position, buttons)
+			_touches[event.index] = {"pos": event.position, "look": id == ""}
+			match id:
+				"reset": main.unflip()
+				"menu": main.pause()
+				"camera":
+					main.camera.next_mode()
+					show_message("Câmera: " + main.camera.MODES[main.camera.mode])
+				"action": main.action(true, true)
 		else:
 			_touches.erase(event.index)
-	elif event is InputEventScreenDrag:
-		_touches[event.index] = event.position
+	elif event is InputEventScreenDrag and _touches.has(event.index):
+		_touches[event.index].pos = event.position
+		if _touches[event.index].look:
+			main.camera.drag(event.relative.x)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_E:
+			main.action(true, true)
+		elif event.physical_keycode == KEY_C:
+			main.camera.next_mode()
 
-func _inside(point: Vector2, button: Array) -> bool:
-	return point.distance_to(button[0]) < button[1] * 1.15
+func _at(point: Vector2, buttons: Dictionary) -> String:
+	for id in buttons:
+		if point.distance_to(buttons[id][0]) < buttons[id][1] * 1.15:
+			return id
+	return ""
 
 func _process(delta: float) -> void:
 	size = get_viewport_rect().size
 	_safe = _safe_area()
 	_message_time -= delta
 	_flash.a = move_toward(_flash.a, 0.0, delta * 0.8)
-	_shown_money = move_toward(_shown_money, missions.money, maxf(40.0, absf(missions.money - _shown_money) * 3.0) * delta)
 	held.clear()
-	var buttons := _buttons()
-	for point in _touches.values():
-		for id in buttons:
-			if _inside(point, buttons[id]):
-				held[id] = true
-	for pair in [["left", KEY_LEFT], ["right", KEY_RIGHT], ["gas", KEY_UP], ["brake", KEY_DOWN], ["hand", KEY_SPACE]]:
-		if Input.is_physical_key_pressed(pair[1]):
-			held[pair[0]] = true
+	if main.playing:
+		var buttons := _buttons()
+		for touch in _touches.values():
+			if not touch.look:
+				var id := _at(touch.pos, buttons)
+				if id != "":
+					held[id] = true
+		for pair in [["left", KEY_LEFT], ["right", KEY_RIGHT], ["gas", KEY_UP], ["brake", KEY_DOWN], ["hand", KEY_SPACE], ["action", KEY_E]]:
+			if Input.is_physical_key_pressed(pair[1]):
+				held[pair[0]] = true
+		main.action(false, held.has("action"))
 	queue_redraw()
 
 func _text(pos: Vector2, text: String, font_size: int, color := Look.TEXT, centered := false) -> void:
@@ -174,44 +122,79 @@ func _text(pos: Vector2, text: String, font_size: int, color := Look.TEXT, cente
 	draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6, Color(Look.INK, 0.6))
 	draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
+func _bar(pos: Vector2, width: float, value: float, color: Color) -> void:
+	draw_rect(Rect2(pos, Vector2(width, 10)), Look.PANEL_LINE)
+	draw_rect(Rect2(pos, Vector2(width * clampf(value / 100.0, 0.0, 1.0), 10)), color)
+
 func _draw() -> void:
-	if not _playing:
+	if not main.playing:
 		return
+	var car: VehicleBody3D = main.car
+	var missions: Node3D = main.missions
+	if main.camera.mode == 2:
+		_cockpit(car)
 	if _flash.a > 0:
 		draw_rect(Rect2(Vector2.ZERO, size), _flash)
 	var a := _safe.position
 	var target: Vector3 = missions.nearest()
 
-	# Cartão da missão
-	draw_style_box(_panel, Rect2(a + Vector2(20, 20), Vector2(560, 128)))
-	_text(a + Vector2(40, 58), "R$ %d" % roundi(_shown_money), 34, Look.GOOD)
-	_text(a + Vector2(230, 58), "Missões %d" % missions.completed, 26, Look.MUTED)
-	_text(a + Vector2(40, 96), missions.title(), 26, Look.ACCENT)
-	var info := "%d m" % car.global_position.distance_to(target)
-	if missions.time_left > 0:
-		info += "   •   %d s" % ceili(missions.time_left)
-	_text(a + Vector2(40, 130), info, 26, Look.DANGER if missions.time_left > 0 and missions.time_left < 10 else Look.TEXT)
+	draw_style_box(_panel, Rect2(a + Vector2(20, 20), Vector2(600, 178)))
+	_text(a + Vector2(40, 56), "%d créditos" % main.state.credits, 30, Look.GOOD)
+	_text(a + Vector2(300, 56), Vehicles.SPECS[car.id].name, 22, Look.MUTED)
+	_text(a + Vector2(40, 94), missions.status(), 24, Look.ACCENT)
+	var info := ""
+	if missions.active():
+		if target != Vector3.ZERO:
+			info = "%d m   •   " % car.global_position.distance_to(target)
+		info += "%d s" % ceili(missions.time_left)
+		if missions.busted > 0.3:
+			info += "   •   SENDO DETIDO!"
+	_text(a + Vector2(40, 128), info, 24, Look.DANGER if missions.active() and (missions.time_left < 10 or missions.busted > 0.3) else Look.TEXT)
+	_text(a + Vector2(40, 158), "Veículo %d%%" % int(car.integrity), 18, Look.MUTED)
+	_bar(a + Vector2(40, 170), 260, car.integrity, Look.GOOD if car.integrity > 45 else Look.DANGER)
+	if car.id == "RUNNER_COUPE":
+		_text(a + Vector2(330, 158), "Nitro", 18, Look.MUTED)
+		_bar(a + Vector2(330, 170), 260, car.nitro, Look.ACCENT)
 
-	# Velocímetro em arco
-	var kmh := absf(car.forward_speed()) * 3.6
-	var c := Vector2(_safe.get_center().x, _safe.end.y - 78)
-	draw_circle(c, 70, Look.PANEL, true, -1, true)
-	draw_arc(c, 60, PI * 0.75, PI * 2.25, 48, Look.PANEL_LINE, 9, true)
-	draw_arc(c, 60, PI * 0.75, PI * (0.75 + 1.5 * clampf(kmh / 160.0, 0.01, 1.0)), 48, Look.ACCENT, 9, true)
-	_text(c + Vector2(0, 10), str(roundi(kmh)), 42, Look.TEXT, true)
-	_text(c + Vector2(0, 36), "km/h", 18, Look.MUTED, true)
+	# Velocidade, marcha e rotação
+	var c := Vector2(_safe.get_center().x, _safe.end.y - 86)
+	draw_circle(c, 80, Look.PANEL, true, -1, true)
+	draw_arc(c, 69, PI * 0.75, PI * 2.25, 48, Look.PANEL_LINE, 9, true)
+	var turn := clampf(car.rpm / 7000.0, 0.02, 1.0)
+	draw_arc(c, 69, PI * 0.75, PI * (0.75 + 1.5 * turn), 48, Look.DANGER if turn > 0.88 else Look.ACCENT, 9, true)
+	_text(c + Vector2(0, 4), str(roundi(absf(car.forward_speed()) * 3.6)), 42, Look.TEXT, true)
+	_text(c + Vector2(0, 28), "km/h", 17, Look.MUTED, true)
+	var gear := "R" if car.forward_speed() < -0.5 else str(car.gear)
+	_text(c + Vector2(0, 58), gear, 26, Look.GOOD, true)
 
 	if _message_time > 0:
 		var alpha := clampf(_message_time, 0.0, 1.0)
-		var slide := maxf(0.0, _message_time - 2.75) * 120.0
-		_text(Vector2(size.x / 2, 232 - slide), _message, 44, Color(Look.ACCENT, alpha), true)
-	if quality.show_fps:
-		_text(a + Vector2(30, 182), "%d FPS%s" % [Engine.get_frames_per_second(), " • leve" if quality.low else ""], 24, Look.MUTED)
-	_arrow(target)
-	_map(target)
+		_text(Vector2(size.x / 2, 258), _message, 34, Color(Look.ACCENT, alpha), true)
+	if main.state.settings.show_fps:
+		_text(a + Vector2(30, 232), "%d FPS  •  %s" % [Engine.get_frames_per_second(), main.quality.NAMES[main.quality.level]], 22, Look.MUTED)
+	if target != Vector3.ZERO:
+		_arrow(car, target)
+	_map(car, missions, target)
 	var buttons := _buttons()
 	for id in buttons:
 		_touch_button(id, buttons[id][0], buttons[id][1])
+
+## Painel e volante desenhados por cima na visão de cabine.
+func _cockpit(car: VehicleBody3D) -> void:
+	var w := size.x
+	var h := size.y
+	var dark := Color("12161d")
+	draw_colored_polygon(PackedVector2Array([Vector2(0, h), Vector2(0, h * 0.78), Vector2(w * 0.2, h * 0.68), Vector2(w * 0.8, h * 0.68), Vector2(w, h * 0.78), Vector2(w, h)]), dark)
+	for x in [0.0, w]:
+		var d := 1.0 if x == 0.0 else -1.0
+		draw_colored_polygon(PackedVector2Array([Vector2(x, 0), Vector2(x + d * w * 0.07, 0), Vector2(x + d * w * 0.015, h * 0.78), Vector2(x, h * 0.78)]), dark)
+	var c := Vector2(w * 0.4, h * 0.94)
+	var angle := -car.steering * 3.0
+	draw_arc(c, h * 0.24, 0, TAU, 64, Color("05070a"), 34, true)
+	for spoke in [PI * 0.5, PI, TAU]:
+		draw_line(c, c + Vector2.from_angle(spoke + angle) * h * 0.23, Color("05070a"), 26, true)
+	draw_circle(c, 34, Color("2a313c"))
+	draw_line(c + Vector2.from_angle(-PI / 2 + angle) * h * 0.22, c + Vector2.from_angle(-PI / 2 + angle) * h * 0.265, Look.ACCENT, 12)
 
 func _touch_button(id: String, c: Vector2, r: float) -> void:
 	var down := held.has(id)
@@ -235,11 +218,18 @@ func _touch_button(id: String, c: Vector2, r: float) -> void:
 		"reset":
 			draw_arc(c, s, PI * 0.3, PI * 1.9, 20, color, 5, true)
 			draw_circle(c + Vector2.from_angle(PI * 1.9) * s, 6, color)
+		"camera":
+			draw_rect(Rect2(c + Vector2(-s, -s * 0.6), Vector2(s * 1.4, s * 1.3)), color)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(s * 0.4, 0), c + Vector2(s * 1.1, -s * 0.6), c + Vector2(s * 1.1, s * 0.6)]), color)
+		"action":
+			_text(c + Vector2(0, 8), ACTIONS[main.car.id], 24, color, true)
+			if id == "action" and main.siren:
+				draw_arc(c, r * 0.82, 0, TAU, 32, Look.DANGER, 7, true)
 		"menu":
 			for x in [-0.45, 0.45]:
 				draw_rect(Rect2(c + Vector2(x * s - 4, -s * 0.8), Vector2(8, s * 1.6)), color)
 
-func _arrow(target: Vector3) -> void:
+func _arrow(car: VehicleBody3D, target: Vector3) -> void:
 	var local := car.global_transform.affine_inverse() * target
 	var angle := atan2(-local.x, local.z)
 	var pulse := 1.0 + sin(Time.get_ticks_msec() / 220.0) * 0.06
@@ -250,18 +240,26 @@ func _arrow(target: Vector3) -> void:
 	draw_polyline(shape, Look.INK, 4, true)
 	draw_set_transform(Vector2.ZERO)
 
-func _map(target: Vector3) -> void:
+func _map(car: VehicleBody3D, missions: Node3D, target: Vector3) -> void:
 	var side := 232.0
 	var origin := Vector2(_safe.end.x - side - 30, _safe.position.y + 30)
 	var k := side / City.SIZE
 	draw_style_box(_panel, Rect2(origin - Vector2(10, 10), Vector2.ONE * (side + 20)))
-	for r: Rect2 in city.buildings:
+	for r: Rect2 in main.city.buildings:
 		draw_rect(Rect2(origin + r.position * k, r.size * k), Color(0.55, 0.62, 0.74, 0.65))
-	for r: Rect2 in city.parks:
+	for r: Rect2 in main.city.parks:
 		draw_rect(Rect2(origin + r.position * k, r.size * k), Color(0.3, 0.6, 0.42, 0.8))
 	for p: Vector3 in missions.targets:
 		draw_circle(origin + Vector2(p.x, p.z) * k, 5, Look.ACCENT)
-	draw_circle(origin + Vector2(target.x, target.z) * k, 7, Look.GOOD)
+	for f: Node3D in missions.fires:
+		if f.power > 0:
+			draw_circle(origin + Vector2(f.position.x, f.position.z) * k, 6, Color("ff7a29"))
+	for bot: Node3D in missions.suspects:
+		draw_circle(origin + Vector2(bot.position.x, bot.position.z) * k, 6, Look.DANGER)
+	for bot: Node3D in missions.police:
+		draw_circle(origin + Vector2(bot.position.x, bot.position.z) * k, 6, Color("4a7dff"))
+	if target != Vector3.ZERO:
+		draw_circle(origin + Vector2(target.x, target.z) * k, 7, Look.GOOD)
 	var pos := origin + Vector2(car.global_position.x, car.global_position.z) * k
 	var f := car.global_transform.basis.z
 	var dir := Vector2(f.x, f.z).normalized()

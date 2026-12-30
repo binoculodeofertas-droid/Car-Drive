@@ -95,18 +95,18 @@ func set_low(low: bool) -> void:
 		smoke.amount = 10 if low else 24
 
 func _process(delta: float) -> void:
-	if car == null:
+	if not is_instance_valid(car):
 		return
 	var t := car.get_global_transform_interpolated()
 	var active: bool = car.skidding and car.linear_velocity.length() > 4.0
 	for smoke in _smoke:
-		smoke.global_position = t * Vector3(smoke.get_meta("side"), 0.2, -1.3)
+		smoke.global_position = t * Vector3(smoke.get_meta("side"), 0.2, -car.half_length * 0.6)
 		smoke.emitting = active
 	_mark_wait -= delta
 	if active and _mark_wait <= 0:
 		_mark_wait = 0.035
 		for smoke in _smoke:
-			var pos := t * Vector3(smoke.get_meta("side"), 0, -1.3)
+			var pos := t * Vector3(smoke.get_meta("side"), 0, -car.half_length * 0.6)
 			pos.y = 0.04
 			var v := car.linear_velocity
 			_marks.set_instance_transform(_next_mark, Transform3D(Basis(Vector3.UP, atan2(v.x, v.z)), pos))
