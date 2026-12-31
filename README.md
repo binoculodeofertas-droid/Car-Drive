@@ -14,4 +14,5 @@ A chave em `keystore/` é só para testes. Para publicar na Play Store, crie uma
 
 ## Créditos
 - Modelos 3D: KayKit City Builder Bits, de Kay Lousberg (CC0)
-- Veículos (Car Kit) e sons: Kenney (CC0)
+- Cupê esportivo: ["Car Concept"](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept), de Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modificado: logotipos removidos, malha simplificada, materiais ajustados.
+- Demais veículos (Car Kit) e sons: Kenney (CC0)

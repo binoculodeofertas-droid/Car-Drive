@@ -40,7 +40,7 @@ func _follow(delta: float, instant: bool) -> void:
 	h_offset = randf_range(-shake, shake) * 0.35
 	v_offset = randf_range(-shake, shake) * 0.35
 	for part in car.body_parts:
-		part.visible = mode != 2
+		part.visible = mode != 2 or car.has_interior
 	if mode == 2:
 		var eye: Vector3 = t * car.cockpit_offset
 		eye.y += sin(_clock * 22.0) * 0.008 * rush

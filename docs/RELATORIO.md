@@ -17,7 +17,8 @@
 - **Sem multiplayer** (LAN ou online). Salas online exigem um servidor.
 - Sem música local, rádio, voz (push-to-talk) e bodycam.
 - As 12 fases compartilham o mesmo mapa; os distritos não têm arquitetura própria.
-- A cabine é um painel desenhado sobre a tela, sem interior 3D.
+- Só o cupê tem interior 3D na cabine; nos outros veículos ela é um painel desenhado sobre a tela.
+- O cupê usa um modelo mais detalhado (cerca de 94 mil triângulos); a fluidez com ele ainda não foi medida em celular.
 - O dano é simplificado: sem vidros quebrados ou deformação da malha.
 - A polícia e os suspeitos seguem as ruas; não há navegação livre.
 - O fogo não se espalha.

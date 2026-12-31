@@ -21,6 +21,7 @@ var rpm := 900.0
 var gear := 1
 var skidding := false
 var half_length := 2.3
+var has_interior := false
 var cockpit_offset := Vector3(0.35, 1.45, 0.1)
 var lights: Array[SpotLight3D] = []
 var body_parts: Array[Node3D] = []
@@ -40,6 +41,9 @@ func _ready() -> void:
 	var size := _build_bus() if id == "CITY_BUS" else _build_model()
 	half_length = size.z / 2
 	cockpit_offset = Vector3(size.x * 0.18, minf(size.y * 0.72, 2.4), size.z * (0.34 if size.z > 6 else 0.06))
+	if id == "RUNNER_COUPE":
+		has_interior = true
+		cockpit_offset = Vector3(0.0, 0.98, 0.25)   # banco central do carro-conceito
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(size.x, size.y * 0.65, size.z)
@@ -89,7 +93,9 @@ func _build_model() -> Vector3:
 		visual.mesh = part.mesh
 		visual.scale = Vector3.ONE * k
 		if part.name.begins_with("wheel-front") or part.name.begins_with("wheel-back-"):
-			_wheel(part.position * k, 0.3 * k, "front" in part.name, visual)
+			# Rodas com o eixo na origem: o raio vem da própria malha.
+			var radius: float = part.mesh.get_aabb().size.y * k / 2 if id == "RUNNER_COUPE" else 0.3 * k
+			_wheel(part.position * k, radius, "front" in part.name, visual)
 		else:
 			visual.position = part.position * k
 			add_child(visual)

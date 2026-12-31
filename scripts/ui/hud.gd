@@ -131,7 +131,7 @@ func _draw() -> void:
 		return
 	var car: VehicleBody3D = main.car
 	var missions: Node3D = main.missions
-	if main.camera.mode == 2:
+	if main.camera.mode == 2 and not car.has_interior:
 		_cockpit(car)
 	if _flash.a > 0:
 		draw_rect(Rect2(Vector2.ZERO, size), _flash)

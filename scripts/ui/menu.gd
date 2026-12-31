@@ -172,6 +172,8 @@ func _settings() -> void:
 			["Tremor da tela: " + yes.call(s.shake), "shake", [false, true]],
 			["Mostrar FPS: " + yes.call(s.show_fps), "show_fps", [false, true]]]:
 		_button(grid, row[0], _cycle.bind(row[1], row[2]), 520.0)
+	# Crédito exigido pela licença CC BY 4.0 do cupê.
+	_label("Cupê: \"Car Concept\", de Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH — CC BY 4.0 (modificado)\ncreativecommons.org/licenses/by/4.0", 18, Look.MUTED)
 	_button(_box, "Voltar", func(): open(_back))
 
 func _pause() -> void:
