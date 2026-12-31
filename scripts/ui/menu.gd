@@ -47,6 +47,7 @@ func open(name_of_screen: String) -> void:
 		"garage": _garage()
 		"settings": _settings()
 		"pause": _pause()
+		"lan": _lan()
 
 func _clear() -> void:
 	for child in _box.get_children():
@@ -87,7 +88,22 @@ func _home() -> void:
 	_button(_box, "Modo livre", main.start_free)
 	_button(_box, "Garagem", func(): open("garage"))
 	_button(_box, "Configurações", func(): open("settings"))
+	_button(_box, "Jogo LAN", func(): open("lan"))
 	_button(_box, "Sair", func(): get_tree().quit())
+
+func _lan() -> void:
+	_label("JOGO LAN", 44, Look.ACCENT)
+	_label("Todos devem estar na mesma rede Wi-Fi", 22, Look.MUTED)
+	var address := LineEdit.new()
+	address.text = "127.0.0.1"
+	address.placeholder_text = "IP do celular host"
+	address.custom_minimum_size = Vector2(520, 64)
+	address.add_theme_font_size_override("font_size", 26)
+	_box.add_child(address)
+	_button(_box, "Criar host", main.host_lan)
+	_button(_box, "Entrar no host", func(): main.join_lan(address.text))
+	_button(_box, "Encerrar LAN", main.close_lan)
+	_button(_box, "Voltar", func(): open("home"))
 
 func _phases() -> void:
 	_label("Fases", 46, Look.ACCENT)

@@ -18,6 +18,11 @@ const Effects := preload("res://scripts/vfx/effects.gd")
 const Water := preload("res://scripts/vfx/water.gd")
 const Sound := preload("res://scripts/audio/audio.gd")
 const Rig := preload("res://scripts/camera/rig.gd")
+const PlayerChar := preload("res://scripts/characters/player.gd")
+const Pedestrian := preload("res://scripts/world/pedestrian.gd")
+const EnterableVehicle := preload("res://scripts/vehicles/enterable_vehicle.gd")
+const LanManager := preload("res://scripts/core/lan_manager.gd")
+const SharedMusic := preload("res://scripts/core/shared_music.gd")
 
 const SPAWN := Vector3(4.4, 0.4, 24)
 
@@ -41,6 +46,14 @@ var playing := false
 var _beacons: Array[OmniLight3D] = []
 var _flipped := 0.0
 var _was_wet := false
+var player: CharacterBody3D
+var pedestrians: Array = []
+var extra_vehicles: Array = []
+var lan: Node
+var shared_music: Node
+var remote_players: Dictionary = {}
+var _exit_pressed := false
+var _lan_status := ""
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -76,6 +89,21 @@ func _ready() -> void:
 	missions.message.connect(hud.show_message)
 	missions.progressed.connect(_on_progress)
 	missions.ended.connect(_on_ended)
+	player = _child(PlayerChar.new())
+	player.attach_vehicle(car)
+	player.entered_vehicle.connect(_on_entered_vehicle)
+	player.exited_vehicle.connect(_on_exited_vehicle)
+	lan = LanManager.new()
+	lan.network_status.connect(_on_lan_status)
+	lan.remote_player_moved.connect(_on_remote_player_moved)
+	lan.remote_player_connected.connect(_on_remote_player_connected)
+	lan.remote_player_disconnected.connect(_on_remote_player_disconnected)
+	lan.remote_music_changed.connect(_on_remote_music_changed)
+	_child(lan)
+	shared_music = SharedMusic.new()
+	_child(shared_music)
+	_spawn_pedestrians(24)
+	_spawn_extra_world()
 	apply_settings()
 	menu.open("home")
 	get_tree().paused = true
@@ -105,6 +133,8 @@ func spawn(id: String, pos := SPAWN, yaw := 0.0) -> void:
 	siren = false
 	water.active = false
 	_beacons.clear()
+	if is_instance_valid(player):
+		player.attach_vehicle(car)
 	if id == "POLICE_SUV":
 		for k in 2:
 			var light := OmniLight3D.new()
@@ -115,6 +145,113 @@ func spawn(id: String, pos := SPAWN, yaw := 0.0) -> void:
 			car.add_child(light)
 			_beacons.append(light)
 	camera.snap()
+
+func _spawn_pedestrians(count: int) -> void:
+	for existing in pedestrians:
+		if is_instance_valid(existing):
+			existing.queue_free()
+	pedestrians.clear()
+	for k in count:
+		var pedestrian := Pedestrian.new()
+		var i := k % (City.BLOCKS + 1)
+		var j := (k * 3) % (City.BLOCKS + 1)
+		var position := City.node_pos(i, j) + Vector3(randf_range(-5.0, 5.0), 0.1, randf_range(6.0, 9.0))
+		pedestrian.setup(position, 100 + k)
+		_child(pedestrian)
+		pedestrians.append(pedestrian)
+
+func _spawn_extra_world() -> void:
+	# Aeroporto, heliponto e porto: áreas independentes do mapa urbano.
+	_add_slab(Vector3(City.SIZE - 86, -0.02, 78), Vector3(150, 0.10, 44), Color(0.16, 0.18, 0.20))
+	_add_slab(Vector3(City.SIZE - 86, -0.01, 78), Vector3(120, 0.12, 1.2), Color(0.82, 0.82, 0.75))
+	_add_slab(Vector3(City.SIZE - 86, -0.01, 78), Vector3(1.2, 0.12, 34), Color(0.82, 0.82, 0.75))
+	_add_slab(Vector3(City.SIZE - 86, 0.05, 78), Vector3(42, 0.12, 42), Color(0.34, 0.36, 0.38))
+	_add_slab(Vector3(City.SIZE - 150, -0.02, 135), Vector3(60, 0.12, 42), Color(0.05, 0.18, 0.28))
+	for kind in ["motorcycle", "plane", "helicopter", "boat"]:
+		var vehicle := EnterableVehicle.new()
+		vehicle.setup(kind)
+		var position := Vector3.ZERO
+		match kind:
+			"motorcycle": position = SPAWN + Vector3(4.0, 0.4, 0)
+			"plane": position = Vector3(City.SIZE - 86, 0.4, 78)
+			"helicopter": position = Vector3(City.SIZE - 86, 0.8, 40)
+			"boat": position = Vector3(City.SIZE - 150, 0.5, 135)
+		vehicle.reset_to(position, 0.0)
+		_child(vehicle)
+		extra_vehicles.append(vehicle)
+
+func _add_slab(position: Vector3, size: Vector3, color: Color) -> void:
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.82
+	mesh.material = mat
+	mesh_instance.mesh = mesh
+	mesh_instance.position = position
+	add_child(mesh_instance)
+
+func _on_entered_vehicle(vehicle: VehicleBody3D) -> void:
+	car = vehicle
+	camera.car = car
+	effects.car = car
+	missions.car = car
+	hud.show_message("%s conectado" % (vehicle.id if vehicle.has_meta("id") else "Veículo"))
+
+func _on_exited_vehicle() -> void:
+	hud.show_message("A pé — aproxime-se de um veículo e pressione ENTRAR")
+
+func _on_lan_status(text: String) -> void:
+	_lan_status = text
+	hud.show_message(text)
+
+func host_lan() -> void:
+	if lan:
+		lan.host_game()
+
+func join_lan(address := "127.0.0.1") -> void:
+	if lan:
+		lan.join_game(address)
+
+func close_lan() -> void:
+	if lan:
+		lan.close_game()
+
+func toggle_shared_music() -> void:
+	if shared_music:
+		shared_music.toggle()
+		if lan:
+			lan.broadcast_music(shared_music.playing)
+
+func _on_remote_music_changed(playing: bool) -> void:
+	if shared_music:
+		shared_music.set_playing(playing)
+
+func _spawn_remote_player(peer_id: int) -> Node3D:
+	if remote_players.has(peer_id):
+		return remote_players[peer_id]
+	var remote := Pedestrian.new()
+	remote.setup(Vector3(4.4, 0.1, 24), peer_id)
+	remote.collision_layer = 8
+	_child(remote)
+	remote_players[peer_id] = remote
+	return remote
+
+func _on_remote_player_moved(peer_id: int, position: Vector3, yaw: float) -> void:
+	if peer_id == multiplayer.get_unique_id():
+		return
+	var remote := _spawn_remote_player(peer_id)
+	remote.global_position = remote.global_position.lerp(position, 0.55)
+	remote.rotation.y = lerp_angle(remote.rotation.y, yaw, 0.55)
+
+func _on_remote_player_connected(_peer_id: int) -> void:
+	pass
+
+func _on_remote_player_disconnected(peer_id: int) -> void:
+	if remote_players.has(peer_id):
+		remote_players[peer_id].queue_free()
+		remote_players.erase(peer_id)
 
 func _traffic(count: int) -> void:
 	if traffic.size() == count:
@@ -273,10 +410,35 @@ func unflip() -> void:
 
 func _process(delta: float) -> void:
 	var paused := get_tree().paused
-	car.throttle = 1.0 if hud.held.has("gas") else 0.0
-	car.braking = 1.0 if hud.held.has("brake") else 0.0
-	car.steer_input = (1.0 if hud.held.has("left") else 0.0) - (1.0 if hud.held.has("right") else 0.0)
-	car.handbrake = hud.held.has("hand")
+	if is_instance_valid(player) and lan:
+		lan.set_local_state(player.global_position, player.rotation.y)
+	var want_exit: bool = Input.is_physical_key_pressed(KEY_F) or hud.held.has("exit")
+	if want_exit and not _exit_pressed:
+		_exit_pressed = true
+		var candidates: Array = [car]
+		candidates.append_array(extra_vehicles)
+		candidates.append_array(traffic)
+		if is_instance_valid(player):
+			player.toggle_vehicle(candidates)
+	elif not want_exit:
+		_exit_pressed = false
+
+	if is_instance_valid(player) and player.in_vehicle:
+		car.throttle = 1.0 if hud.held.has("gas") else 0.0
+		car.braking = 1.0 if hud.held.has("brake") else 0.0
+		car.steer_input = (1.0 if hud.held.has("left") else 0.0) - (1.0 if hud.held.has("right") else 0.0)
+		car.handbrake = hud.held.has("hand")
+	else:
+		var forward := 1.0 if hud.held.has("gas") else (-1.0 if hud.held.has("brake") else 0.0)
+		var strafe := (1.0 if hud.held.has("right") else 0.0) - (1.0 if hud.held.has("left") else 0.0)
+		player.move_input(forward, strafe, hud.held.has("hand"), camera.rotation.y, delta)
+		var wanted := player.global_position + Vector3(0, 2.4, 0) - player.global_transform.basis.z * 5.5
+		camera.global_position = camera.global_position.lerp(wanted, 1.0 - exp(-6.0 * delta))
+		camera.look_at(player.global_position + Vector3(0, 1.4, 0))
+	if is_instance_valid(player) and player.in_vehicle and is_instance_valid(car) and car.linear_velocity.length() > 11.0:
+		for pedestrian in pedestrians:
+			if is_instance_valid(pedestrian) and pedestrian.global_position.distance_to(car.global_position) < 9.0:
+				pedestrian.scare(car.global_position)
 	car.wet = sky.raining
 	sky.update(0.0 if paused else delta, camera.global_position)
 	scenery.set_night(sky.night)

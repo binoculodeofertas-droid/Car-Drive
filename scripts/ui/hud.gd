@@ -55,6 +55,10 @@ func _buttons() -> Dictionary:
 		"gas": [Vector2(b.x - 124, b.y - 148), 98.0],
 		"brake": [Vector2(b.x - 342, b.y - 108), 80.0],
 		"hand": [Vector2(b.x - 130, b.y - 362), 62.0],
+		"exit": [Vector2(a.x + 230, b.y - 310), 58.0],
+		"music": [Vector2(a.x + 230, a.y + 58), 36.0],
+		"lan_host": [Vector2(a.x + 320, a.y + 58), 36.0],
+		"lan_join": [Vector2(a.x + 410, a.y + 58), 36.0],
 		"camera": [Vector2(b.x - 318, a.y + 58), 36.0],
 		"reset": [Vector2(b.x - 408, a.y + 58), 36.0],
 		"menu": [Vector2(b.x - 498, a.y + 58), 36.0],
@@ -74,6 +78,10 @@ func _input(event: InputEvent) -> void:
 			match id:
 				"reset": main.unflip()
 				"menu": main.pause()
+				"exit": pass
+				"music": main.toggle_shared_music()
+				"lan_host": main.host_lan()
+				"lan_join": main.join_lan("127.0.0.1")
 				"camera":
 					main.camera.next_mode()
 					show_message("Câmera: " + main.camera.MODES[main.camera.mode])
@@ -89,6 +97,10 @@ func _input(event: InputEvent) -> void:
 			main.action(true, true)
 		elif event.physical_keycode == KEY_C:
 			main.camera.next_mode()
+		elif event.physical_keycode == KEY_F:
+			pass
+		elif event.physical_keycode == KEY_M:
+			main.toggle_shared_music()
 
 func _at(point: Vector2, buttons: Dictionary) -> String:
 	for id in buttons:
@@ -215,6 +227,14 @@ func _touch_button(id: String, c: Vector2, r: float) -> void:
 		"hand":
 			draw_arc(c, s * 1.1, -PI * 0.2, PI * 1.35, 24, color, 7, true)
 			_text(c + Vector2(0, 7), "DRIFT", 18, color, true)
+		"exit":
+			_text(c + Vector2(0, 7), "ENTRAR" if main.player.in_vehicle else "SAIR", 16, color, true)
+		"music":
+			_text(c + Vector2(0, 7), "MUSICA", 14, color, true)
+		"lan_host":
+			_text(c + Vector2(0, 7), "HOST", 14, color, true)
+		"lan_join":
+			_text(c + Vector2(0, 7), "LAN", 14, color, true)
 		"reset":
 			draw_arc(c, s, PI * 0.3, PI * 1.9, 20, color, 5, true)
 			draw_circle(c + Vector2.from_angle(PI * 1.9) * s, 6, color)
