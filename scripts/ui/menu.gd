@@ -54,6 +54,7 @@ func open(name_of_screen: String) -> void:
 		"garage": _garage()
 		"settings": _settings()
 		"pause": _pause()
+		"lan": _lan()
 
 func _clear() -> void:
 	for child in _box.get_children():
@@ -92,19 +93,20 @@ func _home() -> void:
 	panel.add_theme_stylebox_override("panel", Look.box(Color(0.04, 0.06, 0.1, 0.86), 26))
 	_box.add_child(panel)
 	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 7)
+	list.add_theme_constant_override("separation", 6)
 	panel.add_child(list)
-	for row in [["PROTOCOLO", 40, Look.TEXT], ["CINZA", 64, Look.ACCENT], ["Porto Sul  •  %d créditos" % main.state.credits, 22, Look.MUTED]]:
+	for row in [["PROTOCOLO", 34, Look.TEXT], ["CINZA", 54, Look.ACCENT], ["Porto Sul  •  %d créditos" % main.state.credits, 22, Look.MUTED]]:
 		_label(row[0], row[1], row[2])
 		var label := _box.get_child(_box.get_child_count() - 1)
 		_box.remove_child(label)
 		list.add_child(label)
-	_button(list, "OPERAÇÕES", func(): open("operations"), 420.0, 62.0)
-	_button(list, "Campanha", func(): open("phases"), 420.0, 56.0)
-	_button(list, "Explorar a cidade", main.start_free, 420.0, 56.0)
-	_button(list, "Garagem", func(): open("garage"), 420.0, 56.0)
-	_button(list, "Configurações", func(): open("settings"), 420.0, 56.0)
-	_button(list, "Sair", func(): get_tree().quit(), 420.0, 48.0)
+	_button(list, "OPERAÇÕES", func(): open("operations"), 420.0, 50.0)
+	_button(list, "Campanha", func(): open("phases"), 420.0, 50.0)
+	_button(list, "Explorar a cidade", main.start_free, 420.0, 50.0)
+	_button(list, "Garagem", func(): open("garage"), 420.0, 50.0)
+	_button(list, "Configurações", func(): open("settings"), 420.0, 50.0)
+	_button(list, "Jogo em rede local", func(): open("lan"), 420.0, 50.0)
+	_button(list, "Sair", func(): get_tree().quit(), 420.0, 46.0)
 
 func _operations() -> void:
 	_back = "home"
@@ -119,6 +121,21 @@ func _operations() -> void:
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.add_theme_font_size_override("font_size", 22)
 		open_next = done
+	_button(_box, "Voltar", func(): open("home"))
+
+func _lan() -> void:
+	_label("JOGO LAN", 44, Look.ACCENT)
+	_label("Todos devem estar na mesma rede Wi-Fi", 22, Look.MUTED)
+	var address := LineEdit.new()
+	address.text = "127.0.0.1"
+	address.placeholder_text = "IP do celular host"
+	address.custom_minimum_size = Vector2(520, 64)
+	address.add_theme_font_size_override("font_size", 26)
+	_box.add_child(address)
+	_button(_box, "Criar host", main.host_lan)
+	_button(_box, "Entrar no host", func(): main.join_lan(address.text))
+	_button(_box, "Encerrar LAN", main.close_lan)
+	_button(_box, "Música compartilhada: ligar ou desligar", main.toggle_shared_music)
 	_button(_box, "Voltar", func(): open("home"))
 
 func _phases() -> void:

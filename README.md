@@ -10,6 +10,14 @@ Jogo de mundo aberto para Android feito na Godot 4.4. Veja o [relatório](docs/R
 - Se cair, escolha **Gráficos: Leve** e compare.
 - Confira se os botões não ficam sob a câmera do aparelho.
 
+## Novas possibilidades
+- Personagem principal a pé, pedestres urbanos e entrada/saída pela lateral dos veículos.
+- Moto, lancha, avião leve e helicóptero pilotáveis no mundo.
+- Painel LAN para abrir um host ou conectar pelo IP na mesma rede Wi-Fi.
+- Personagens dos jogadores sincronizados entre os aparelhos e música compartilhada pelo host.
+- Campo de pouso com avião e helicóptero, e lancha no lago.
+- A rede local ainda não foi testada entre dois aparelhos.
+
 A chave em `keystore/` é só para testes. Para publicar na Play Store, crie uma chave própria e não a envie ao repositório.
 
 ## Créditos

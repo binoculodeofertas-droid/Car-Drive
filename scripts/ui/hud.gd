@@ -98,6 +98,8 @@ func _input(event: InputEvent) -> void:
 			main.action(true, true)
 		elif event.physical_keycode == KEY_C:
 			main.camera.next_mode()
+		elif event.physical_keycode == KEY_M:
+			main.toggle_shared_music()
 
 func _at(point: Vector2, buttons: Dictionary) -> String:
 	for id in buttons:

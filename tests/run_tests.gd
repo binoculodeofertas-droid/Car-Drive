@@ -34,10 +34,17 @@ func _drive(id: String) -> void:
 	var x: float = car.global_position.x
 	Input.parse_input_event(_key(KEY_LEFT, true))
 	await frames(30)
+	var front_wheels: Array = car._front
+	var ackermann := false
+	if front_wheels.size() == 2:
+		var inner := 0 if front_wheels[0].position.x * car.steering > front_wheels[1].position.x * car.steering else 1
+		var outer := 1 - inner
+		ackermann = absf(front_wheels[inner].steering) > absf(front_wheels[outer].steering)
 	Input.parse_input_event(_key(KEY_LEFT, false))
 	Input.parse_input_event(_key(KEY_UP, false))
 	check(speed > 5.0 and car.global_position.z > start.z + 8, "%s acelera (%.1f m/s)" % [id, speed])
 	check(car.global_position.x > x + 0.2, "%s vira à esquerda" % id)
+	check(ackermann, "%s aplica ângulos Ackermann diferentes nas rodas dianteiras" % id)
 	check(car.global_transform.basis.y.y > 0.8, "%s fica de pé" % id)
 	Input.parse_input_event(_key(KEY_DOWN, true))
 	var before: float = car.forward_speed()
@@ -174,6 +181,7 @@ func _run() -> void:
 	check(true, "troca de qualidade e chuva")
 	_world()
 	await _foot()
+	await _extras()
 	main.state.settings.quality = 0
 	main.apply_settings()
 	await _operations()
@@ -186,3 +194,32 @@ func _world() -> void:
 	var a: int = main.signals.state_of(0)
 	var b: int = main.signals.state_of(1)
 	check(a == 2 or b == 2, "semáforo nunca libera as duas direções")
+
+## Assume cada veículo extra e confere que anda para a frente.
+func _extras() -> void:
+	main.missions.clear()
+	main.start_free()
+	await frames(30)
+	for vehicle in main.extra_vehicles:
+		main.toggle_car()
+		await frames(5)
+		if not main.on_foot:
+			main.car.linear_velocity = Vector3.ZERO
+			main.toggle_car()
+		var spot: Vector3 = vehicle.global_position + vehicle.global_transform.basis.x * (vehicle.half_width + 1.2)
+		main.walker.global_position = Vector3(spot.x, 0.1, spot.z)
+		await frames(3)
+		main.toggle_car()
+		check(main.car == vehicle and not main.on_foot, "%s: assume o controle" % vehicle.id)
+		var from: Vector3 = vehicle.global_position
+		var ahead: Vector3 = vehicle.global_transform.basis.z
+		Input.parse_input_event(_key(KEY_UP, true))
+		await frames(60)
+		Input.parse_input_event(_key(KEY_UP, false))
+		check((vehicle.global_position - from).dot(ahead) > 1.5 or vehicle.global_position.y - from.y > 1.5, "%s anda para a frente" % vehicle.id)
+		vehicle.linear_velocity = Vector3.ZERO
+		main.toggle_car()
+		await frames(3)
+		check(main.on_foot, "%s: dá para sair" % vehicle.id)
+	main.spawn("RUNNER_COUPE")
+	check(main.extra_vehicles.size() == 4 and main.car == main.own_car, "garagem não apaga os veículos extras")

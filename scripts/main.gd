@@ -22,6 +22,10 @@ const Player := preload("res://scripts/people/player.gd")
 const Crowd := preload("res://scripts/people/crowd.gd")
 const Signals := preload("res://scripts/world/signals.gd")
 const Cockpit := preload("res://scripts/vehicles/cockpit.gd")
+const Human := preload("res://scripts/people/human.gd")
+const EnterableVehicle := preload("res://scripts/vehicles/enterable_vehicle.gd")
+const LanManager := preload("res://scripts/core/lan_manager.gd")
+const SharedMusic := preload("res://scripts/core/shared_music.gd")
 
 const SPAWN := Vector3(4.4, 0.4, 24)
 
@@ -51,6 +55,12 @@ var playing := false
 var _beacons: Array[OmniLight3D] = []
 var _flipped := 0.0
 var _was_wet := false
+var own_car: VehicleBody3D   # o carro da garagem; "car" é o veículo em uso
+var extra_vehicles: Array = []
+var lan: Node
+var shared_music: Node
+var remote_players: Dictionary = {}
+var _lan_status := ""
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -93,6 +103,16 @@ func _ready() -> void:
 	missions.message.connect(hud.show_message)
 	missions.progressed.connect(_on_progress)
 	missions.ended.connect(_on_ended)
+	lan = LanManager.new()
+	lan.network_status.connect(_on_lan_status)
+	lan.remote_player_moved.connect(_on_remote_player_moved)
+	lan.remote_player_connected.connect(_on_remote_player_connected)
+	lan.remote_player_disconnected.connect(_on_remote_player_disconnected)
+	lan.remote_music_changed.connect(_on_remote_music_changed)
+	_child(lan)
+	shared_music = SharedMusic.new()
+	_child(shared_music)
+	_spawn_extra_world()
 	apply_settings()
 	get_tree().paused = true
 	menu.open("home")
@@ -106,11 +126,14 @@ func _child(node: Node) -> Node:
 func spawn(id: String, pos := SPAWN, yaw := 0.0) -> void:
 	_in_car()
 	cockpit = null
-	if is_instance_valid(car):
-		state.integrity[car.id] = car.integrity
-		remove_child(car)
-		car.queue_free()
+	if car is EnterableVehicle:
+		car.set_occupied(false)
+	if is_instance_valid(own_car):
+		state.integrity[own_car.id] = own_car.integrity
+		remove_child(own_car)
+		own_car.queue_free()
 	car = Car.new()
+	own_car = car
 	car.id = id
 	_child(car)
 	car.integrity = maxf(40.0, float(state.integrity.get(id, 100.0)))
@@ -137,6 +160,91 @@ func spawn(id: String, pos := SPAWN, yaw := 0.0) -> void:
 			car.add_child(light)
 			_beacons.append(light)
 	camera.snap()
+
+## Moto e lancha na cidade; avião e helicóptero no campo de pouso.
+func _spawn_extra_world() -> void:
+	var field: Vector3 = city.airfield_center()
+	var lake: Rect2 = city.lakes[0]
+	var places := {
+		"motorcycle": Vector3(8.6, 0.1, 30),
+		"boat": Vector3(lake.get_center().x + 10.0, 0.1, lake.get_center().y),
+		"plane": field + Vector3(-7, 0.1, 0),
+		"helicopter": field + Vector3(10, 0.1, 0),
+	}
+	for kind: String in places:
+		var vehicle := EnterableVehicle.new()
+		vehicle.setup(kind)
+		_child(vehicle)
+		vehicle.reset_to(places[kind], 0.0)
+		extra_vehicles.append(vehicle)
+
+## Passa o controle, a câmera e os sistemas para outro veículo.
+func _use(vehicle: VehicleBody3D) -> void:
+	if is_instance_valid(cockpit):
+		cockpit.queue_free()
+	cockpit = null
+	if car is EnterableVehicle and car != vehicle:
+		car.set_occupied(false)
+	car = vehicle
+	if car is EnterableVehicle:
+		car.set_occupied(true)
+	effects.car = car
+	camera.car = car
+	crowd.vehicle = car
+	missions.car = car
+	for bot in traffic:
+		bot.player = car
+
+func _on_lan_status(text: String) -> void:
+	_lan_status = text
+	hud.show_message(text)
+
+func host_lan() -> void:
+	if lan:
+		lan.host_game()
+
+func join_lan(address := "127.0.0.1") -> void:
+	if lan:
+		lan.join_game(address)
+
+func close_lan() -> void:
+	if lan:
+		lan.close_game()
+
+func toggle_shared_music() -> void:
+	if shared_music:
+		shared_music.toggle()
+		if lan:
+			lan.broadcast_music(shared_music.playing)
+
+func _on_remote_music_changed(playing: bool) -> void:
+	if shared_music:
+		shared_music.set_playing(playing)
+
+func _spawn_remote_player(peer_id: int) -> Node3D:
+	if remote_players.has(peer_id):
+		return remote_players[peer_id]
+	var remote := Human.new()
+	remote.model = Human.CIVILIANS[absi(peer_id) % Human.CIVILIANS.size()]
+	_child(remote)
+	remote_players[peer_id] = remote
+	return remote
+
+func _on_remote_player_moved(peer_id: int, position: Vector3, yaw: float) -> void:
+	if peer_id == multiplayer.get_unique_id():
+		return
+	var remote := _spawn_remote_player(peer_id)
+	remote.play("walk" if remote.global_position.distance_to(position) > 0.15 else "idle")
+	remote.global_position = remote.global_position.lerp(position, 0.55)
+	remote.rotation.y = lerp_angle(remote.rotation.y, yaw, 0.55)
+
+func _on_remote_player_connected(_peer_id: int) -> void:
+	pass
+
+func _on_remote_player_disconnected(peer_id: int) -> void:
+	if remote_players.has(peer_id):
+		remote_players[peer_id].queue_free()
+		remote_players.erase(peer_id)
 
 func _traffic(count: int) -> void:
 	if traffic.size() == count:
@@ -318,9 +426,19 @@ func _on_progress() -> void:
 		add_child(node)
 		markers.append(node)
 
-## Perto do próprio carro, a pé.
+## Veículo mais próximo do personagem que dá para assumir (ou null).
+func boardable() -> VehicleBody3D:
+	var best: VehicleBody3D = null
+	var room := 1.8
+	for vehicle: VehicleBody3D in [own_car] + extra_vehicles:
+		var gap: float = walker.global_position.distance_to(vehicle.global_position) - vehicle.half_length
+		if gap < room:
+			best = vehicle
+			room = gap
+	return best
+
 func near_car() -> bool:
-	return walker.global_position.distance_to(car.global_position) < car.half_length + 1.8
+	return boardable() != null
 
 func can_exit() -> bool:
 	return not on_foot and car.linear_velocity.length() < 2.0
@@ -328,7 +446,9 @@ func can_exit() -> bool:
 ## Entra ou sai do carro.
 func toggle_car() -> void:
 	if on_foot:
-		if near_car():
+		var vehicle := boardable()
+		if vehicle:
+			_use(vehicle)
 			_in_car()
 			camera.snap()
 	elif can_exit():
@@ -340,6 +460,10 @@ func toggle_car() -> void:
 		var query := PhysicsRayQueryParameters3D.create(from, spot, 1, [car.get_rid()])
 		if get_world_3d().direct_space_state.intersect_ray(query):
 			spot = from - side * 2.0
+		if car is EnterableVehicle:
+			car.set_occupied(false)
+			if car.kind == "boat":
+				spot = city.shore(car.global_position)
 		on_foot = true
 		missions.on_foot = true
 		car.throttle = 0.0
@@ -383,7 +507,7 @@ func action(pressed: bool, held: bool) -> void:
 func unflip() -> void:
 	var f := car.global_transform.basis.z
 	var pos := car.global_position
-	car.reset_to(Vector3(pos.x, 1.0, pos.z), atan2(f.x, f.z))
+	car.reset_to(Vector3(clampf(pos.x, 8.0, City.SIZE - 8.0), 1.0, clampf(pos.z, 8.0, City.SIZE - 8.0)), atan2(f.x, f.z))
 
 func _process(delta: float) -> void:
 	var paused := get_tree().paused
@@ -403,6 +527,9 @@ func _process(delta: float) -> void:
 		car.braking = back
 		car.steer_input = steer
 		car.handbrake = hud.held.has("hand")
+	if lan:
+		var me: Node3D = walker if on_foot else car
+		lan.set_local_state(me.global_position, me.rotation.y)
 	car.wet = sky.raining
 	sky.update(0.0 if paused else delta, camera.global_position)
 	scenery.set_night(sky.night)

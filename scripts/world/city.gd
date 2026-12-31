@@ -12,6 +12,21 @@ var parks: Array[Rect2] = []
 var lakes: Array[Rect2] = []
 var _puddles: MultiMeshInstance3D
 const LAKES := [Vector2i(1, 2), Vector2i(4, 4)]
+const AIRFIELD := Vector2i(3, 1)
+
+func airfield_center() -> Vector3:
+	return Vector3((AIRFIELD.x * 3 + 2) * TILE, 0, (AIRFIELD.y * 3 + 2) * TILE)
+
+## Ponto em terra firme mais próximo de quem está dentro de um lago.
+func shore(from: Vector3) -> Vector3:
+	for rect: Rect2 in lakes:
+		if rect.has_point(Vector2(from.x, from.z)):
+			var c := rect.get_center()
+			var d := Vector2(from.x, from.z) - c
+			if absf(d.x) > absf(d.y):
+				return Vector3(c.x + signf(d.x) * 13.8, 0.1, from.z)
+			return Vector3(from.x, 0.1, c.y + signf(d.y) * 13.8)
+	return from
 var lamps: Array[Vector3] = []
 var _surfaces: Array[StandardMaterial3D] = []
 var _asphalt: StandardMaterial3D
@@ -214,15 +229,18 @@ func _blocks() -> void:
 		for j in BLOCKS:
 			var origin := Vector3((i * 3 + 1) * TILE, 0, (j * 3 + 1) * TILE)
 			var lake := Vector2i(i, j) in LAKES
-			var park := _rng.randi() % 6 == 0 or lake
+			var field := Vector2i(i, j) == AIRFIELD
+			var park := _rng.randi() % 6 == 0 or lake or field
 			# Calçada com meio-fio baixo em volta do quarteirão.
 			var middle := origin + Vector3(TILE, 0, TILE)
 			_slab(middle + Vector3(0, -0.04, 0), Vector3(TILE * 2 + 2.4, 0.18, TILE * 2 + 2.4), _concrete)
-			if park:
+			if field:
+				_slab(middle + Vector3(0, 0.02, 0), Vector3(TILE * 2 - 2.0, 0.1, TILE * 2 - 2.0), _asphalt)
+			elif park:
 				_slab(middle + Vector3(0, 0.02, 0), Vector3(TILE * 2 - 3.0, 0.1, TILE * 2 - 3.0), _grass)
 			if lake:
 				_lake(middle)
-			for a in (0 if lake else 2):
+			for a in (0 if lake or field else 2):
 				for b in 2:
 					var pos := origin + Vector3((a + 0.5) * TILE, 0, (b + 0.5) * TILE)
 					if park:
@@ -234,6 +252,8 @@ func _blocks() -> void:
 			var rect := Rect2(origin.x, origin.z, TILE * 2, TILE * 2)
 			if lake:
 				lakes.append(rect)
+			elif field:
+				pass
 			elif park:
 				parks.append(rect)
 			else:

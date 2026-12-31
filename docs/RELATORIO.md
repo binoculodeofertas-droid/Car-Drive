@@ -4,7 +4,8 @@
 - 6 veículos com comportamento próprio (massa, potência, aderência, esterço, marchas)
 - 3 classes: Bombeiro (jato de água), Policial (sirene), Corredor (nitro)
 - Campanha de 12 fases x 10 missões, com os 5 tipos de objetivo, desbloqueio e créditos
-- Suspensão por roda, câmbio automático com RPM, freio-motor e auxílio de aderência
+- Suspensão por roda, direção Ackermann nas rodas dianteiras, câmbio automático com RPM,
+  freio-motor, controle de tração e ABS
 - Danos: integridade, perda de potência, amassado simples, peças soltas e fumaça
 - Câmeras perto, longe, cabine e cinematográfica
 - Dia, pôr do sol, noite, ciclo e chuva (pista molhada reduz a aderência)
@@ -34,13 +35,15 @@
 ## Pessoas, operações e efeitos
 
 - Personagem que sai e entra no carro, pedestres nas calçadas, cabine 3D com mãos no volante.
+- Moto e lancha na cidade, avião e helicóptero em um campo de pouso; rede local e música compartilhada.
 - Três operações em várias etapas, liberadas em sequência.
 - Luzes de freio, faróis e setas; semáforos obedecidos pelo trânsito comum; dois lagos com ondas; poças com pingos, respingos e escapamento na chuva; palmeiras ao vento; ajuste de cor por horário, brilho (qualidade Alta) e relâmpagos.
 
 ### Do documento de técnicas avançadas, o que não foi feito
 
 - O renderizador usado (compatível com mais celulares) não oferece reflexo em espaço de tela, iluminação global em tempo real, névoa volumétrica, espalhamento sob a pele nem TAA.
-- Não há motos, aviões nem barcos: faltam modelos e a física própria de cada um.
+- Moto, lancha, avião e helicóptero ainda são formas simples (blocos) com física básica; faltam modelos realistas e física própria.
+- A rede local não foi testada entre dois aparelhos.
 - Não há streaming de mundo aberto, pontes, rodovias, ragdoll, paralaxe nas texturas nem áudio 3D com efeito Doppler.
 - Desempenho e aparência ainda não foram medidos em um celular real.
 
