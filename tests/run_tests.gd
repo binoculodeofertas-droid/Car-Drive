@@ -34,10 +34,17 @@ func _drive(id: String) -> void:
 	var x: float = car.global_position.x
 	Input.parse_input_event(_key(KEY_LEFT, true))
 	await frames(30)
+	var front_wheels: Array = car._front
+	var ackermann := false
+	if front_wheels.size() == 2:
+		var inner := 0 if front_wheels[0].position.x * car.steering > front_wheels[1].position.x * car.steering else 1
+		var outer := 1 - inner
+		ackermann = absf(front_wheels[inner].steering) > absf(front_wheels[outer].steering)
 	Input.parse_input_event(_key(KEY_LEFT, false))
 	Input.parse_input_event(_key(KEY_UP, false))
 	check(speed > 5.0 and car.global_position.z > start.z + 8, "%s acelera (%.1f m/s)" % [id, speed])
 	check(car.global_position.x > x + 0.2, "%s vira à esquerda" % id)
+	check(ackermann, "%s aplica ângulos Ackermann diferentes nas rodas dianteiras" % id)
 	check(car.global_transform.basis.y.y > 0.8, "%s fica de pé" % id)
 	Input.parse_input_event(_key(KEY_DOWN, true))
 	var before: float = car.forward_speed()

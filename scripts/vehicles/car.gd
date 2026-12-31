@@ -78,7 +78,7 @@ func _wheel(pos: Vector3, radius: float, front: bool, visual: Node3D) -> void:
 	wheel.suspension_max_force = mass * 12.0
 	wheel.wheel_friction_slip = spec.grip
 	wheel.wheel_roll_influence = 0.12
-	wheel.use_as_steering = front
+	wheel.use_as_steering = false
 	wheel.use_as_traction = not front
 	wheel.add_child(visual)
 	add_child(wheel)
@@ -151,7 +151,9 @@ func _physics_process(delta: float) -> void:
 	_gearbox(speed, delta)
 	var top: float = spec.top
 	var limit := lerpf(spec.turn, 0.13, clampf(absf(speed) / top, 0, 1))
-	steering = move_toward(steering, steer_input * limit, delta * 2.3)
+	var steer_angle := move_toward(steering, steer_input * limit, delta * 2.3)
+	steering = steer_angle
+	_set_ackermann_steering(steer_angle)
 	var health := lerpf(0.5, 1.0, integrity / 100.0)
 	var per_wheel: float = mass * spec.accel / 2.0
 	var grip: float = spec.grip * (0.62 if wet else 1.0)
@@ -175,15 +177,20 @@ func _physics_process(delta: float) -> void:
 		brake = brake_power * 0.13   # freio-motor
 	var lateral := absf(linear_velocity.dot(global_transform.basis.x))
 	skidding = lateral > 3.5
+	var traction_limited := false
+	var abs_limited := false
 	for wheel in _front + _rear:
 		var slip := grip
 		if wheel in _rear:
 			slip = grip * (0.38 if handbrake else 0.93)
-		# ABS e controle de tração: devolvem aderência quando a roda começa a escorregar.
-		if not handbrake and wheel.get_skidinfo() < 0.5:
-			engine_force *= 0.9
-			brake *= 0.8
 		wheel.wheel_friction_slip = slip
+		if not handbrake and wheel.get_skidinfo() < 0.5:
+			traction_limited = traction_limited or throttle > 0.0
+			abs_limited = abs_limited or braking > 0.0
+	if traction_limited:
+		engine_force *= 0.8
+	if abs_limited:
+		brake *= 0.8
 	if handbrake:
 		engine_force *= 0.5
 		brake = brake_power * 0.27
@@ -191,6 +198,26 @@ func _physics_process(delta: float) -> void:
 	apply_central_force(drag - global_transform.basis.y * absf(speed) * mass * 0.05)
 	_last_velocity = linear_velocity
 	_damage_smoke()
+
+func _set_ackermann_steering(angle: float) -> void:
+	if _front.is_empty() or _rear.is_empty():
+		return
+	var front_z := 0.0
+	var rear_z := 0.0
+	for wheel in _front:
+		front_z += wheel.position.z
+	for wheel in _rear:
+		rear_z += wheel.position.z
+	var wheelbase := absf(front_z / _front.size() - rear_z / _rear.size())
+	if absf(angle) < 0.0001 or wheelbase < 0.001:
+		for wheel in _front:
+			wheel.steering = angle
+		return
+	var turn_sign := signf(angle)
+	var turn_radius := wheelbase / tan(absf(angle))
+	for wheel in _front:
+		var radius := maxf(0.1, turn_radius - turn_sign * wheel.position.x)
+		wheel.steering = turn_sign * atan(wheelbase / radius)
 
 func _on_hit(_body: Node) -> void:
 	var change := _last_velocity - linear_velocity

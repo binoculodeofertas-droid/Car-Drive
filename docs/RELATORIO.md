@@ -4,7 +4,8 @@
 - 6 veículos com comportamento próprio (massa, potência, aderência, esterço, marchas)
 - 3 classes: Bombeiro (jato de água), Policial (sirene), Corredor (nitro)
 - Campanha de 12 fases x 10 missões, com os 5 tipos de objetivo, desbloqueio e créditos
-- Suspensão por roda, câmbio automático com RPM, freio-motor e auxílio de aderência
+- Suspensão por roda, direção Ackermann nas rodas dianteiras, câmbio automático com RPM,
+  freio-motor, controle de tração e ABS
 - Danos: integridade, perda de potência, amassado simples, peças soltas e fumaça
 - Câmeras perto, longe, cabine e cinematográfica
 - Dia, pôr do sol, noite, ciclo e chuva (pista molhada reduz a aderência)
