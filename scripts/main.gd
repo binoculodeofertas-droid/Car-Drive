@@ -122,7 +122,7 @@ func _traffic(count: int) -> void:
 	for bot in traffic:
 		bot.queue_free()
 	traffic.clear()
-	var models := ["taxi", "sedan", "suv", "van", "delivery", "truck"]
+	var models := ["sedan_taxi", "sedan_civil", "suv_rally", "sedan_luxury", "muscle_car", "ambulance"]
 	for k in count:
 		var bot := Traffic.new()
 		bot.model = models[k % models.size()]

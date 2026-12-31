@@ -85,7 +85,7 @@ func _wheel(pos: Vector3, radius: float, front: bool, visual: Node3D) -> void:
 	(_front if front else _rear).append(wheel)
 
 func _build_model() -> Vector3:
-	var model: Node3D = load("res://assets/vehicles/%s.glb" % spec.model).instantiate()
+	var model: Node3D = load("res://assets/%s.glb" % spec.model).instantiate()
 	var k: float = spec.scale
 	var size := Vector3.ZERO
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
@@ -94,7 +94,7 @@ func _build_model() -> Vector3:
 		visual.scale = Vector3.ONE * k
 		if part.name.begins_with("wheel-front") or part.name.begins_with("wheel-back-"):
 			# Rodas com o eixo na origem: o raio vem da própria malha.
-			var radius: float = part.mesh.get_aabb().size.y * k / 2 if id == "RUNNER_COUPE" else 0.3 * k
+			var radius: float = part.mesh.get_aabb().size.y * k / 2 if id != "CARGO_TRUCK" else 0.3 * k
 			_wheel(part.position * k, radius, "front" in part.name, visual)
 		else:
 			visual.position = part.position * k

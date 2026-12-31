@@ -6,7 +6,7 @@ const LANE := 3.6
 
 var player: Node3D
 var others: Array = []
-var model := "taxi"
+var model := "sedan_taxi"
 var cruise := 9.0
 var chase := false      # viatura: escolhe o caminho até o jogador
 var flee := false       # suspeito: escolhe o caminho para longe
@@ -30,8 +30,7 @@ func setup(from: Vector2i, to: Vector2i, seed_value: int) -> void:
 
 func _ready() -> void:
 	sync_to_physics = false
-	var visual: Node3D = load("res://assets/vehicles/%s.glb" % model).instantiate()
-	visual.scale = Vector3.ONE * 1.7
+	var visual: Node3D = load("res://assets/real/traffic/%s.glb" % model).instantiate()
 	add_child(visual)
 	if chase:
 		for k in 2:

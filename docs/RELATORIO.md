@@ -26,6 +26,12 @@
 - A chave em `keystore/` é só de depuração. Para publicar, use uma chave própria nos Secrets
   `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS` e `ANDROID_KEYSTORE_PASSWORD`.
 
+## Visual realista (carros e cidade)
+- Carros, prédios e palmeiras CC0 gerados por IA: de perto há deformações, e alguns desenhos lembram marcas reais. Revise isso antes de publicar em loja.
+- O ônibus e o caminhão de carga ainda são os modelos simples; postes, semáforos e hidrantes também.
+- Ainda não há pedestres nem personagem a pé.
+- A fluidez com os modelos novos não foi medida em celular.
+
 ## Próximas etapas sugeridas
 1. Ajustes a partir do teste no celular
 2. Distritos com identidade (porto, indústria, centro) e pedestres

@@ -13,6 +13,8 @@ Jogo de mundo aberto para Android feito na Godot 4.4. Veja o [relatório](docs/R
 A chave em `keystore/` é só para testes. Para publicar na Play Store, crie uma chave própria e não a envie ao repositório.
 
 ## Créditos
-- Modelos 3D: KayKit City Builder Bits, de Kay Lousberg (CC0)
+- Carros, prédios e palmeiras: [catálogo Mint](https://github.com/mintdotgg/free-3d-models) (CC0, modelos gerados por IA), obtidos do repositório [gta6-openworld-mobile](https://github.com/nikhilkaushal762-collab/gta6-openworld-mobile). Rodas separadas e malhas reduzidas para este jogo.
+- Texturas de asfalto, calçada e grama: Poly Haven (CC0)
+- Mobiliário de rua: KayKit City Builder Bits, de Kay Lousberg (CC0)
 - Cupê esportivo: ["Car Concept"](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept), de Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modificado: logotipos removidos, malha simplificada, materiais ajustados.
-- Demais veículos (Car Kit) e sons: Kenney (CC0)
+- Caminhão de carga e sons: Kenney (CC0)

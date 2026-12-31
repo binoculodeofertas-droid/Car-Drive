@@ -78,11 +78,11 @@ func start(mission: Dictionary) -> void:
 			time_left = 45.0 + total / 8.0 + data.count * 8.0
 		"STOP_SUSPECTS":
 			for i in data.count:
-				suspects.append(_bot("sedan-sports", "flee", 10.0 + 3.0 * data.level, i))
+				suspects.append(_bot("coupe_sport", "flee", 10.0 + 3.0 * data.level, i))
 			time_left = 100.0 + data.count * 45.0
 		"ESCAPE_SPEED":
 			time_left = data.count * 3.0 + 30.0
-			police.append(_bot("police", "chase", 12.0 * data.level, 0))
+			police.append(_bot("police_cruiser", "chase", 12.0 * data.level, 0))
 		"STEAL_DELIVER":
 			targets.append(road_point())
 			time_left = 110.0
@@ -194,6 +194,6 @@ func _physics_process(delta: float) -> void:
 					return
 				loaded = true
 				targets[0] = road_point(120.0, 260.0)
-				police.append(_bot("police", "chase", 11.0 * data.level, 1))
+				police.append(_bot("police_cruiser", "chase", 11.0 * data.level, 1))
 				message.emit("Carga a bordo. A polícia está vindo!")
 				progressed.emit()

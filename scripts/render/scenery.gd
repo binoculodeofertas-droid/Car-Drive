@@ -52,10 +52,10 @@ func _flat(color: Color, tinted := false) -> StandardMaterial3D:
 func _trees() -> void:
 	var spots: Array[Vector3] = []
 	for rect: Rect2 in city.parks:
-		for i in 16:
+		for i in 9:
 			spots.append(Vector3(rect.position.x + _rng.randf_range(2, 30), 0, rect.position.y + _rng.randf_range(2, 30)))
 	# Cinturão de árvores atrás dos prédios de borda.
-	for i in 420:
+	for i in 180:
 		var along := _rng.randf_range(-60, City.SIZE + 60)
 		var out := _rng.randf_range(20, 60)
 		var side: int = [0, 2, 3][i % 3]
@@ -63,29 +63,17 @@ func _trees() -> void:
 		if side >= 2:
 			p = Vector3(-out if side == 2 else City.SIZE + out, -0.9, along)
 		spots.append(p)
-	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.18
-	trunk.bottom_radius = 0.28
-	trunk.height = 1.8
-	trunk.radial_segments = 6
-	trunk.material = _flat(Look.TRUNK)
-	var crown := SphereMesh.new()
-	crown.radius = 1.5
-	crown.height = 3.4
-	crown.radial_segments = 8
-	crown.rings = 4
-	crown.material = _flat(Color.WHITE, true)
-	var trunks := []
-	var crowns := []
-	var colors := []
-	for p in spots:
-		var s := _rng.randf_range(0.8, 1.5)
-		var basis := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * s)
-		trunks.append(Transform3D(basis, p + Vector3(0, 0.9 * s, 0)))
-		crowns.append(Transform3D(basis, p + Vector3(0, 3.0 * s, 0)))
-		colors.append(Look.LEAVES[_rng.randi() % Look.LEAVES.size()])
-	_multi(trunk, trunks)
-	_multi(crown, crowns, colors)
+	# Palmeiras: o litoral de Porto Sul (modelos CC0 do catálogo Mint).
+	for model in ["palm_coconut", "palm_date"]:
+		var scene: Node = load("res://assets/real/nature/%s.glb" % model).instantiate()
+		var mesh: Mesh = scene.find_children("*", "MeshInstance3D", true, false)[0].mesh
+		scene.free()
+		var height: float = mesh.get_aabb().size.y
+		var list := []
+		for k in range(0 if model == "palm_coconut" else 1, spots.size(), 2):
+			var s := _rng.randf_range(5.5, 8.5) / height
+			list.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * s), spots[k]))
+		_multi(mesh, list)
 
 func _lamps() -> void:
 	lamp.albedo_color = Color(1.0, 0.92, 0.7)
@@ -127,7 +115,7 @@ func set_night(night: float) -> void:
 	pool.albedo_color.a = night * 0.8
 
 func _parked() -> void:
-	var models := ["sedan", "suv", "van", "taxi"]
+	var models := ["sedan_civil", "suv_rally", "sedan_luxury", "coupe_sport"]
 	var solid := StaticBody3D.new()
 	add_child(solid)
 	for i in City.BLOCKS:
@@ -135,9 +123,8 @@ func _parked() -> void:
 			if _rng.randf() > 0.55:
 				continue
 			# Junto ao meio-fio, fora da faixa por onde o trânsito passa.
-			var pos := Vector3((i * 3 + 1) * City.TILE - 1.4, 0.0, (j * 3 + 1) * City.TILE + _rng.randf_range(9, 23))
-			var car: Node3D = load("res://assets/vehicles/%s.glb" % models[_rng.randi() % models.size()]).instantiate()
-			car.scale = Vector3.ONE * 1.7
+			var pos := Vector3((i * 3 + 1) * City.TILE - 2.3, 0.0, (j * 3 + 1) * City.TILE + _rng.randf_range(9, 23))
+			var car: Node3D = load("res://assets/real/traffic/%s.glb" % models[_rng.randi() % models.size()]).instantiate()
 			car.position = pos
 			add_child(car)
 			var shape := CollisionShape3D.new()
