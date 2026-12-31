@@ -59,7 +59,13 @@ func _buttons() -> Dictionary:
 		"reset": [Vector2(b.x - 408, a.y + 58), 36.0],
 		"menu": [Vector2(b.x - 498, a.y + 58), 36.0],
 	}
-	if ACTIONS.has(main.car.id):
+	if main.on_foot:
+		list.erase("reset")
+		if main.near_car():
+			list["door"] = [Vector2(b.x - 300, b.y - 300), 68.0]
+	elif main.can_exit():
+		list["door"] = [Vector2(b.x - 590, a.y + 58), 40.0]
+	if ACTIONS.has(main.car.id) and not main.on_foot:
 		list["action"] = [Vector2(b.x - 300, b.y - 300), 68.0]
 	return list
 
@@ -78,6 +84,7 @@ func _input(event: InputEvent) -> void:
 					main.camera.next_mode()
 					show_message("Câmera: " + main.camera.MODES[main.camera.mode])
 				"action": main.action(true, true)
+				"door": main.toggle_car()
 		else:
 			_touches.erase(event.index)
 	elif event is InputEventScreenDrag and _touches.has(event.index):
@@ -85,7 +92,9 @@ func _input(event: InputEvent) -> void:
 		if _touches[event.index].look:
 			main.camera.drag(event.relative.x)
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_E:
+		if event.physical_keycode == KEY_F:
+			main.toggle_car()
+		elif event.physical_keycode == KEY_E:
 			main.action(true, true)
 		elif event.physical_keycode == KEY_C:
 			main.camera.next_mode()
@@ -131,13 +140,12 @@ func _draw() -> void:
 		return
 	var car: VehicleBody3D = main.car
 	var missions: Node3D = main.missions
-	if main.camera.mode == 2 and not car.has_interior:
-		_cockpit(car)
 	if _flash.a > 0:
 		draw_rect(Rect2(Vector2.ZERO, size), _flash)
 	var a := _safe.position
 	var target: Vector3 = missions.nearest()
 
+	var me: Node3D = main.walker if main.on_foot else car
 	draw_style_box(_panel, Rect2(a + Vector2(20, 20), Vector2(600, 178)))
 	_text(a + Vector2(40, 56), "%d créditos" % main.state.credits, 30, Look.GOOD)
 	_text(a + Vector2(300, 56), Vehicles.SPECS[car.id].name, 22, Look.MUTED)
@@ -145,8 +153,10 @@ func _draw() -> void:
 	var info := ""
 	if missions.active():
 		if target != Vector3.ZERO:
-			info = "%d m   •   " % car.global_position.distance_to(target)
+			info = "%d m   •   " % me.global_position.distance_to(target)
 		info += "%d s" % ceili(missions.time_left)
+		if missions.data.type == "OPERATION":
+			info += "   •   etapa %d/%d" % [missions.stage + 1, missions.data.stages.size()]
 		if missions.busted > 0.3:
 			info += "   •   SENDO DETIDO!"
 	_text(a + Vector2(40, 128), info, 24, Look.DANGER if missions.active() and (missions.time_left < 10 or missions.busted > 0.3) else Look.TEXT)
@@ -156,16 +166,17 @@ func _draw() -> void:
 		_text(a + Vector2(330, 158), "Nitro", 18, Look.MUTED)
 		_bar(a + Vector2(330, 170), 260, car.nitro, Look.ACCENT)
 
-	# Velocidade, marcha e rotação
-	var c := Vector2(_safe.get_center().x, _safe.end.y - 86)
-	draw_circle(c, 80, Look.PANEL, true, -1, true)
-	draw_arc(c, 69, PI * 0.75, PI * 2.25, 48, Look.PANEL_LINE, 9, true)
-	var turn := clampf(car.rpm / 7000.0, 0.02, 1.0)
-	draw_arc(c, 69, PI * 0.75, PI * (0.75 + 1.5 * turn), 48, Look.DANGER if turn > 0.88 else Look.ACCENT, 9, true)
-	_text(c + Vector2(0, 4), str(roundi(absf(car.forward_speed()) * 3.6)), 42, Look.TEXT, true)
-	_text(c + Vector2(0, 28), "km/h", 17, Look.MUTED, true)
-	var gear := "R" if car.forward_speed() < -0.5 else str(car.gear)
-	_text(c + Vector2(0, 58), gear, 26, Look.GOOD, true)
+	if not main.on_foot and main.camera.mode != 2:
+		# Velocidade, marcha e rotação
+		var c := Vector2(_safe.get_center().x, _safe.end.y - 86)
+		draw_circle(c, 80, Look.PANEL, true, -1, true)
+		draw_arc(c, 69, PI * 0.75, PI * 2.25, 48, Look.PANEL_LINE, 9, true)
+		var turn := clampf(car.rpm / 7000.0, 0.02, 1.0)
+		draw_arc(c, 69, PI * 0.75, PI * (0.75 + 1.5 * turn), 48, Look.DANGER if turn > 0.88 else Look.ACCENT, 9, true)
+		_text(c + Vector2(0, 4), str(roundi(absf(car.forward_speed()) * 3.6)), 42, Look.TEXT, true)
+		_text(c + Vector2(0, 28), "km/h", 17, Look.MUTED, true)
+		var gear := "R" if car.forward_speed() < -0.5 else str(car.gear)
+		_text(c + Vector2(0, 58), gear, 26, Look.GOOD, true)
 
 	if _message_time > 0:
 		var alpha := clampf(_message_time, 0.0, 1.0)
@@ -178,23 +189,6 @@ func _draw() -> void:
 	var buttons := _buttons()
 	for id in buttons:
 		_touch_button(id, buttons[id][0], buttons[id][1])
-
-## Painel e volante desenhados por cima na visão de cabine.
-func _cockpit(car: VehicleBody3D) -> void:
-	var w := size.x
-	var h := size.y
-	var dark := Color("12161d")
-	draw_colored_polygon(PackedVector2Array([Vector2(0, h), Vector2(0, h * 0.78), Vector2(w * 0.2, h * 0.68), Vector2(w * 0.8, h * 0.68), Vector2(w, h * 0.78), Vector2(w, h)]), dark)
-	for x in [0.0, w]:
-		var d := 1.0 if x == 0.0 else -1.0
-		draw_colored_polygon(PackedVector2Array([Vector2(x, 0), Vector2(x + d * w * 0.07, 0), Vector2(x + d * w * 0.015, h * 0.78), Vector2(x, h * 0.78)]), dark)
-	var c := Vector2(w * 0.4, h * 0.94)
-	var angle := -car.steering * 3.0
-	draw_arc(c, h * 0.24, 0, TAU, 64, Color("05070a"), 34, true)
-	for spoke in [PI * 0.5, PI, TAU]:
-		draw_line(c, c + Vector2.from_angle(spoke + angle) * h * 0.23, Color("05070a"), 26, true)
-	draw_circle(c, 34, Color("2a313c"))
-	draw_line(c + Vector2.from_angle(-PI / 2 + angle) * h * 0.22, c + Vector2.from_angle(-PI / 2 + angle) * h * 0.265, Look.ACCENT, 12)
 
 func _touch_button(id: String, c: Vector2, r: float) -> void:
 	var down := held.has(id)
@@ -214,7 +208,7 @@ func _touch_button(id: String, c: Vector2, r: float) -> void:
 			draw_rect(Rect2(c - Vector2.ONE * s * 0.7, Vector2.ONE * s * 1.4), color)
 		"hand":
 			draw_arc(c, s * 1.1, -PI * 0.2, PI * 1.35, 24, color, 7, true)
-			_text(c + Vector2(0, 7), "DRIFT", 18, color, true)
+			_text(c + Vector2(0, 7), "CORRER" if main.on_foot else "DRIFT", 16 if main.on_foot else 18, color, true)
 		"reset":
 			draw_arc(c, s, PI * 0.3, PI * 1.9, 20, color, 5, true)
 			draw_circle(c + Vector2.from_angle(PI * 1.9) * s, 6, color)
@@ -225,12 +219,15 @@ func _touch_button(id: String, c: Vector2, r: float) -> void:
 			_text(c + Vector2(0, 8), ACTIONS[main.car.id], 24, color, true)
 			if id == "action" and main.siren:
 				draw_arc(c, r * 0.82, 0, TAU, 32, Look.DANGER, 7, true)
+		"door":
+			_text(c + Vector2(0, 7), "ENTRAR" if main.on_foot else "SAIR", 22 if main.on_foot else 17, color, true)
 		"menu":
 			for x in [-0.45, 0.45]:
 				draw_rect(Rect2(c + Vector2(x * s - 4, -s * 0.8), Vector2(8, s * 1.6)), color)
 
 func _arrow(car: VehicleBody3D, target: Vector3) -> void:
-	var local := car.global_transform.affine_inverse() * target
+	var me: Node3D = main.walker if main.on_foot else car
+	var local := me.global_transform.affine_inverse() * target
 	var angle := atan2(-local.x, local.z)
 	var pulse := 1.0 + sin(Time.get_ticks_msec() / 220.0) * 0.06
 	draw_set_transform(Vector2(size.x / 2, _safe.position.y + 110), angle, Vector2.ONE * pulse)
@@ -260,8 +257,9 @@ func _map(car: VehicleBody3D, missions: Node3D, target: Vector3) -> void:
 		draw_circle(origin + Vector2(bot.position.x, bot.position.z) * k, 6, Color("4a7dff"))
 	if target != Vector3.ZERO:
 		draw_circle(origin + Vector2(target.x, target.z) * k, 7, Look.GOOD)
-	var pos := origin + Vector2(car.global_position.x, car.global_position.z) * k
-	var f := car.global_transform.basis.z
+	var me: Node3D = main.walker if main.on_foot else car
+	var pos := origin + Vector2(me.global_position.x, me.global_position.z) * k
+	var f := me.global_transform.basis.z
 	var dir := Vector2(f.x, f.z).normalized()
 	var side_dir := dir.orthogonal()
 	draw_colored_polygon(PackedVector2Array([pos + dir * 11, pos - dir * 7 + side_dir * 7, pos - dir * 7 - side_dir * 7]), Look.DANGER)

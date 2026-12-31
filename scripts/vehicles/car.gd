@@ -145,7 +145,21 @@ func _gearbox(speed: float, delta: float) -> void:
 		target = 2600.0
 	rpm = lerpf(rpm, target, 1.0 - exp(-10.0 * delta))
 
+var night := false
+var _lights: Node3D
+
+func _update_lights() -> void:
+	if _lights == null:
+		_lights = load("res://scripts/vfx/car_lights.gd").new()
+		_lights.half_length = half_length
+		add_child(_lights)
+	var turn := 0
+	if absf(forward_speed()) < 14.0 and absf(steer_input) > 0.5:
+		turn = 1 if steer_input > 0 else -1
+	_lights.show_state(braking > 0 or handbrake, night, turn)
+
 func _physics_process(delta: float) -> void:
+	_update_lights()
 	_hit_wait -= delta
 	var speed := forward_speed()
 	_gearbox(speed, delta)

@@ -3,6 +3,7 @@ extends AnimatableBody3D
 
 const City := preload("res://scripts/world/city.gd")
 const LANE := 3.6
+const Lights := preload("res://scripts/vfx/car_lights.gd")
 
 var player: Node3D
 var others: Array = []
@@ -11,6 +12,10 @@ var cruise := 9.0
 var chase := false      # viatura: escolhe o caminho até o jogador
 var flee := false       # suspeito: escolhe o caminho para longe
 var health := 100.0
+var signals: Node3D
+var night := false
+var _lights: Node3D
+var _turning := 0
 
 var _beacons: Array[OmniLight3D] = []
 var _from := Vector2i.ZERO
@@ -32,6 +37,8 @@ func _ready() -> void:
 	sync_to_physics = false
 	var visual: Node3D = load("res://assets/real/traffic/%s.glb" % model).instantiate()
 	add_child(visual)
+	_lights = Lights.new()
+	add_child(_lights)
 	if chase:
 		for k in 2:
 			var light := OmniLight3D.new()
@@ -78,6 +85,8 @@ func _choose_next() -> void:
 	var center := City.node_pos(_from.x, _from.y)
 	var exit := center + dir * 9.0 + _right(dir) * LANE
 	_path.clear()
+	var side := old_dir.cross(dir).y
+	_turning = 0 if dir == old_dir else (1 if side > 0 else -1)
 	if dir != old_dir:
 		var entry := center - old_dir * 9.0 + _right(old_dir) * LANE
 		var corner := center + _right(old_dir) * LANE + _right(dir) * LANE
@@ -98,10 +107,20 @@ func _blocked() -> bool:
 			return true
 	return false
 
+## Vermelho: para antes do cruzamento (só quem ainda não entrou nele).
+func _red_light() -> bool:
+	if signals == null or chase or flee or _path.size() != 1:
+		return false
+	var dir := _direction()
+	var left := (_entry_point() - position).dot(dir)
+	return left > 0.3 and left < 6.0 and signals.state_of(0 if absf(dir.x) > 0.5 else 1) != 0
+
 func _physics_process(delta: float) -> void:
 	for k in _beacons.size():
 		_beacons[k].light_energy = 4.0 if (Time.get_ticks_msec() / 180 + k) % 2 == 0 else 0.0
-	_speed = move_toward(_speed, 0.0 if health <= 0 or (_blocked() and not (chase or flee)) else cruise, delta * (20.0 if _speed > 0 else 6.0))
+	var stop := health <= 0 or _red_light() or (_blocked() and not (chase or flee))
+	_speed = move_toward(_speed, 0.0 if stop else cruise, delta * (20.0 if stop else 6.0))
+	_lights.show_state(stop, night, _turning if _path.size() > 1 else 0)
 	if _path.is_empty():
 		_choose_next()
 	var target := _path[0]

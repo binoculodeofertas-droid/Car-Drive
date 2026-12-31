@@ -6,6 +6,8 @@ const MARKS := 240
 var car: VehicleBody3D
 var _smoke: Array[CPUParticles3D] = []
 var _sparks: CPUParticles3D
+var _exhaust: CPUParticles3D
+var _spray: Array[CPUParticles3D] = []
 var _shine: CPUParticles3D
 var _marks := MultiMesh.new()
 var _next_mark := 0
@@ -22,6 +24,22 @@ func _ready() -> void:
 		smoke.gravity = Vector3(0, 0.8, 0)
 		smoke.set_meta("side", side)
 		_smoke.append(smoke)
+	_exhaust = _emitter(Color(0.55, 0.56, 0.6, 0.22), 12, 0.8, 0.18)
+	_exhaust.direction = Vector3.UP
+	_exhaust.spread = 30.0
+	_exhaust.initial_velocity_min = 0.3
+	_exhaust.initial_velocity_max = 0.9
+	_exhaust.gravity = Vector3(0, 0.5, 0)
+	for side in [-0.9, 0.9]:
+		var spray := _emitter(Color(0.75, 0.84, 0.95, 0.4), 24, 0.45, 0.22)
+		spray.direction = Vector3.UP
+		spray.spread = 40.0
+		spray.initial_velocity_min = 1.5
+		spray.initial_velocity_max = 4.0
+		spray.gravity = Vector3(0, -12, 0)
+		spray.emitting = false
+		spray.set_meta("side", side)
+		_spray.append(spray)
 	_sparks = _burst(Color(1.0, 0.72, 0.25), 28, 0.5, 0.14, 9.0, -14.0)
 	_shine = _burst(Color(0.3, 1.0, 0.65), 40, 0.9, 0.28, 8.0, -6.0)
 	var mesh := PlaneMesh.new()
@@ -102,6 +120,11 @@ func _process(delta: float) -> void:
 	for smoke in _smoke:
 		smoke.global_position = t * Vector3(smoke.get_meta("side"), 0.2, -car.half_length * 0.6)
 		smoke.emitting = active
+	_exhaust.global_position = t * Vector3(0.5, 0.35, -car.half_length - 0.1)
+	_exhaust.emitting = car.linear_velocity.length() < 8.0
+	for spray in _spray:
+		spray.global_position = t * Vector3(spray.get_meta("side"), 0.1, -car.half_length * 0.7)
+		spray.emitting = car.wet and car.linear_velocity.length() > 5.0
 	_mark_wait -= delta
 	if active and _mark_wait <= 0:
 		_mark_wait = 0.035

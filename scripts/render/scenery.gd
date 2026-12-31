@@ -73,7 +73,39 @@ func _trees() -> void:
 		for k in range(0 if model == "palm_coconut" else 1, spots.size(), 2):
 			var s := _rng.randf_range(5.5, 8.5) / height
 			list.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * s), spots[k]))
-		_multi(mesh, list)
+		_multi(_windy(mesh), list)
+
+## Balança a copa com o vento; o tronco fica firme.
+func _windy(mesh: Mesh) -> Mesh:
+	var copy: Mesh = mesh.duplicate()
+	var shader := Shader.new()
+	shader.code = """shader_type spatial;
+render_mode cull_disabled;
+uniform sampler2D albedo : source_color, filter_linear_mipmap;
+uniform float height = 1.0;
+void vertex() {
+	float bend = pow(clamp(VERTEX.y / height, 0.0, 1.0), 2.0) * height * 0.025;
+	float phase = TIME * 1.6 + MODEL_MATRIX[3].x + NODE_POSITION_WORLD.z + INSTANCE_CUSTOM.x;
+	VERTEX.x += sin(phase + float(INSTANCE_ID)) * bend;
+	VERTEX.z += cos(phase * 0.7 + float(INSTANCE_ID)) * bend * 0.6;
+}
+void fragment() {
+	vec4 c = texture(albedo, UV);
+	if (c.a < 0.4) discard;
+	ALBEDO = c.rgb;
+	ROUGHNESS = 0.9;
+}
+"""
+	for i in copy.get_surface_count():
+		var old := copy.surface_get_material(i) as BaseMaterial3D
+		if old == null or old.albedo_texture == null:
+			continue
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		mat.set_shader_parameter("albedo", old.albedo_texture)
+		mat.set_shader_parameter("height", mesh.get_aabb().size.y)
+		copy.surface_set_material(i, mat)
+	return copy
 
 func _lamps() -> void:
 	lamp.albedo_color = Color(1.0, 0.92, 0.7)

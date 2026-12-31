@@ -18,6 +18,10 @@ const Effects := preload("res://scripts/vfx/effects.gd")
 const Water := preload("res://scripts/vfx/water.gd")
 const Sound := preload("res://scripts/audio/audio.gd")
 const Rig := preload("res://scripts/camera/rig.gd")
+const Player := preload("res://scripts/people/player.gd")
+const Crowd := preload("res://scripts/people/crowd.gd")
+const Signals := preload("res://scripts/world/signals.gd")
+const Cockpit := preload("res://scripts/vehicles/cockpit.gd")
 
 const SPAWN := Vector3(4.4, 0.4, 24)
 
@@ -36,6 +40,12 @@ var menu: Control
 var car: VehicleBody3D
 var traffic: Array = []
 var markers: Array[MeshInstance3D] = []
+var walker: CharacterBody3D
+var crowd: Node3D
+var cockpit: Node3D
+var signals: Node3D
+var on_foot := false
+var _session := 0
 var siren := false
 var playing := false
 var _beacons: Array[OmniLight3D] = []
@@ -47,6 +57,7 @@ func _ready() -> void:
 	state.load_game()
 	sky = _child(Sky3D.new())
 	city = _child(City.new())
+	signals = _child(Signals.new())
 	scenery = Scenery.new()
 	scenery.city = city
 	_child(scenery)
@@ -62,7 +73,13 @@ func _ready() -> void:
 	missions = Missions.new()
 	missions.state = state
 	_child(missions)
+	walker = _child(Player.new())
+	missions.walker = walker
+	crowd = Crowd.new()
+	crowd.city = city
+	_child(crowd)
 	spawn(state.vehicle)
+	_in_car()
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	hud = Hud.new()
@@ -77,8 +94,8 @@ func _ready() -> void:
 	missions.progressed.connect(_on_progress)
 	missions.ended.connect(_on_ended)
 	apply_settings()
-	menu.open("home")
 	get_tree().paused = true
+	menu.open("home")
 
 func _child(node: Node) -> Node:
 	node.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -87,6 +104,8 @@ func _child(node: Node) -> Node:
 
 ## Troca o veículo do jogador.
 func spawn(id: String, pos := SPAWN, yaw := 0.0) -> void:
+	_in_car()
+	cockpit = null
 	if is_instance_valid(car):
 		state.integrity[car.id] = car.integrity
 		remove_child(car)
@@ -99,9 +118,12 @@ func spawn(id: String, pos := SPAWN, yaw := 0.0) -> void:
 	car.crashed.connect(_on_crash)
 	effects.car = car
 	camera.car = car
+	crowd.vehicle = car
+	crowd.focus = car
 	missions.car = car
 	for bot in traffic:
 		bot.player = car
+		bot.signals = signals
 	siren = false
 	water.active = false
 	_beacons.clear()
@@ -137,7 +159,9 @@ func _traffic(count: int) -> void:
 
 func _on_quality(level: int) -> void:
 	effects.set_low(level <= 1)
+	sky.env.glow_enabled = level >= 3
 	_traffic([0, 8, 12, 18, 24][level])
+	crowd.populate([0, 10, 16, 26, 36][level])
 
 func apply_settings() -> void:
 	quality.apply()
@@ -150,17 +174,53 @@ func apply_settings() -> void:
 	sky.update(0.0, camera.global_position)
 
 func _resume() -> void:
+	_session += int(not playing and menu.screen != "pause" and menu.screen != "settings")
+	if not on_foot:
+		walker.visible = false
+		walker.human.process_mode = Node.PROCESS_MODE_INHERIT
+	camera.snap()
 	playing = true
 	get_tree().paused = false
 	menu.close()
 
+func start_operation(data: Dictionary) -> void:
+	_session += 1
+	var mission := data.duplicate(true)
+	mission.merge({"type": "OPERATION", "level": 1.0, "phase": 0, "index": 0, "class": ""})
+	spawn(state.vehicle)
+	car.integrity = 100.0
+	_resume()
+	missions.start(mission)
+
+## Vitrine do menu: o personagem ao lado do carro escolhido.
+func showroom() -> void:
+	_in_car()
+	var basis := car.global_transform.basis
+	var at := car.global_position
+	var side := basis.x.normalized()
+	var front := basis.z.normalized()
+	walker.visible = true
+	walker.global_position = Vector3(at.x, 0.02, at.z) + side * (car.half_length * 0.2 + 1.7) + front * 1.2
+	walker.rotation.y = atan2(front.x + side.x * 0.6, front.z + side.z * 0.6)
+	walker.reset_physics_interpolation()
+	walker.human.process_mode = Node.PROCESS_MODE_ALWAYS
+	var span: float = 3.4 + car.half_length
+	camera.global_position = at + front * span + side * span * 0.95 + Vector3.UP * 1.0
+	var aim := at + side * 0.4 - front * 0.2 + Vector3.UP * 0.55
+	camera.look_at(aim)
+	# Desloca o enquadramento para a direita, fora do painel do menu.
+	camera.look_at(aim - camera.global_transform.basis.x * 2.3)
+	camera.fov = 48.0
+
 func start_free() -> void:
+	_session += 1
 	missions.clear()
 	spawn(state.vehicle)
 	_resume()
 	hud.show_message("Modo livre: explore Porto Sul")
 
 func start_mission(data: Dictionary) -> void:
+	_session += 1
 	var id: String = state.vehicle
 	if data["class"] != "":
 		state.operator = data["class"]
@@ -195,8 +255,10 @@ func _on_ended(success: bool, _value: int) -> void:
 		hud.flash(Look.GOOD, 0.22)
 	state.integrity[car.id] = car.integrity
 	state.save()
+	var session := _session
 	await get_tree().create_timer(2.2).timeout
-	if playing and not missions.active():
+	# Se o jogador já começou outra coisa, não mostra o resultado antigo.
+	if session == _session and playing and not missions.active():
 		playing = false
 		get_tree().paused = true
 		hud.release()
@@ -256,7 +318,59 @@ func _on_progress() -> void:
 		add_child(node)
 		markers.append(node)
 
+## Perto do próprio carro, a pé.
+func near_car() -> bool:
+	return walker.global_position.distance_to(car.global_position) < car.half_length + 1.8
+
+func can_exit() -> bool:
+	return not on_foot and car.linear_velocity.length() < 2.0
+
+## Entra ou sai do carro.
+func toggle_car() -> void:
+	if on_foot:
+		if near_car():
+			_in_car()
+			camera.snap()
+	elif can_exit():
+		var basis := car.global_transform.basis
+		var side := Vector3(basis.x.x, 0, basis.x.z).normalized()
+		var from := car.global_position + Vector3.UP
+		var spot := from + side * 2.0
+		# Se a porta do motorista estiver bloqueada, desce pelo outro lado.
+		var query := PhysicsRayQueryParameters3D.create(from, spot, 1, [car.get_rid()])
+		if get_world_3d().direct_space_state.intersect_ray(query):
+			spot = from - side * 2.0
+		on_foot = true
+		missions.on_foot = true
+		car.throttle = 0.0
+		car.braking = 1.0
+		walker.process_mode = Node.PROCESS_MODE_PAUSABLE
+		walker.visible = true
+		walker.collision_layer = 2
+		walker.collision_mask = 1
+		walker.place(Vector3(spot.x, 0.1, spot.z), atan2(basis.z.x, basis.z.z))
+		camera.walker = walker
+		crowd.focus = walker
+		siren = false
+		water.active = false
+		hud.release()
+		camera.snap()
+
+func _in_car() -> void:
+	on_foot = false
+	if missions:
+		missions.on_foot = false
+	walker.visible = false
+	walker.collision_layer = 0
+	walker.collision_mask = 0
+	walker.process_mode = Node.PROCESS_MODE_DISABLED
+	camera.walker = null
+	if is_instance_valid(car):
+		crowd.focus = car
+
 func action(pressed: bool, held: bool) -> void:
+	if on_foot:
+		return
 	match car.id:
 		"POLICE_SUV":
 			if pressed:
@@ -273,19 +387,44 @@ func unflip() -> void:
 
 func _process(delta: float) -> void:
 	var paused := get_tree().paused
-	car.throttle = 1.0 if hud.held.has("gas") else 0.0
-	car.braking = 1.0 if hud.held.has("brake") else 0.0
-	car.steer_input = (1.0 if hud.held.has("left") else 0.0) - (1.0 if hud.held.has("right") else 0.0)
-	car.handbrake = hud.held.has("hand")
+	var steer := (1.0 if hud.held.has("left") else 0.0) - (1.0 if hud.held.has("right") else 0.0)
+	var forward := 1.0 if hud.held.has("gas") else 0.0
+	var back := 1.0 if hud.held.has("brake") else 0.0
+	if on_foot:
+		walker.walk = forward - back
+		walker.turn = steer
+		walker.running = hud.held.has("hand")
+		car.throttle = 0.0
+		car.braking = 1.0
+		car.steer_input = 0.0
+		car.handbrake = true
+	else:
+		car.throttle = forward
+		car.braking = back
+		car.steer_input = steer
+		car.handbrake = hud.held.has("hand")
 	car.wet = sky.raining
 	sky.update(0.0 if paused else delta, camera.global_position)
 	scenery.set_night(sky.night)
+	var dark: bool = sky.night > 0.6 or sky.raining
 	for light in car.lights:
-		light.visible = sky.night > 0.6 or sky.raining
+		light.visible = dark
+	car.night = dark
+	for bot in traffic:
+		bot.night = dark
 	for k in _beacons.size():
 		_beacons[k].light_energy = 5.0 if siren and (Time.get_ticks_msec() / 180 + k) % 2 == 0 else 0.0
 	missions.siren = siren
 	sound.update(car, paused, siren, water.active, sky.raining)
+	if camera.mode == 2 and not on_foot:
+		if not is_instance_valid(cockpit):
+			cockpit = Cockpit.new()
+			cockpit.car = car
+			car.add_child(cockpit)
+		cockpit.visible = true
+		cockpit.update()
+	elif is_instance_valid(cockpit):
+		cockpit.visible = false
 	if paused:
 		return
 	water.spray(car, missions.fires, delta)

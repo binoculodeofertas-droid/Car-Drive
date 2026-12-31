@@ -8,8 +8,15 @@ signal progressed
 const City := preload("res://scripts/world/city.gd")
 const Traffic := preload("res://scripts/world/traffic.gd")
 const Fire := preload("res://scripts/vfx/fire.gd")
+const Human := preload("res://scripts/people/human.gd")
 
 var car: VehicleBody3D
+var walker: CharacterBody3D
+var on_foot := false
+var stage := 0
+var person: Node3D
+var following := false
+var _clear_time := 0.0
 var state
 var data := {}
 var targets: Array[Vector3] = []
@@ -27,6 +34,7 @@ func active() -> bool:
 	return not data.is_empty()
 
 func clear() -> void:
+	_drop_person()
 	for node in fires + suspects + police:
 		node.queue_free()
 	fires.clear()
@@ -86,6 +94,9 @@ func start(mission: Dictionary) -> void:
 		"STEAL_DELIVER":
 			targets.append(road_point())
 			time_left = 110.0
+		"OPERATION":
+			stage = -1
+			_next_stage()
 	message.emit(data.title)
 	progressed.emit()
 
@@ -114,6 +125,8 @@ func nearest() -> Vector3:
 		for f in fires:
 			if f.power > 0:
 				list.append(f.global_position)
+	elif data.get("type", "") == "OPERATION" and current()["do"] == "stop":
+		list.append(suspects[0].global_position)
 	elif data.get("type", "") == "REACH_ZONE" and not targets.is_empty():
 		list.append(targets[0])
 	else:
@@ -127,10 +140,102 @@ func nearest() -> Vector3:
 			best_distance = d
 	return best
 
+func _drop_person() -> void:
+	if is_instance_valid(person):
+		person.queue_free()
+	person = null
+	following = false
+
+func current() -> Dictionary:
+	return data.stages[stage]
+
+func _next_stage() -> void:
+	stage += 1
+	if stage >= data.stages.size():
+		_finish(true, "")
+		return
+	var step := current()
+	time_left = step.time
+	targets.clear()
+	_clear_time = 0.0
+	match step["do"]:
+		"drive":
+			targets.append(road_point(120.0, 230.0))
+		"approach":
+			# A pessoa espera na calçada, perto de onde a etapa anterior terminou.
+			var base: Vector3 = suspects[0].global_position if not suspects.is_empty() else car.global_position
+			person = Human.new()
+			person.model = step.who
+			add_child(person)
+			var road_x := roundf((base.x - City.TILE / 2) / (City.TILE * 3)) * City.TILE * 3 + City.TILE / 2
+			var road_z := roundf((base.z - City.TILE / 2) / (City.TILE * 3)) * City.TILE * 3 + City.TILE / 2
+			var spot := base
+			if absf(base.x - road_x) < absf(base.z - road_z):
+				spot = Vector3(road_x + 7.4, 0.06, base.z + 9.0)
+			else:
+				spot = Vector3(base.x + 9.0, 0.06, road_z + 7.4)
+			person.position = spot
+			targets.append(spot)
+		"lose":
+			for i in step.units:
+				police.append(_bot("police_cruiser", "chase", 14.0 + i, i))
+		"stop":
+			suspects.append(_bot("coupe_sport", "flee", 17.0, 0))
+	message.emit("%s — %s" % [data.title, step.text])
+	progressed.emit()
+
+func _operation(delta: float, here: Vector3, speed: float) -> void:
+	if car.integrity < data.min_integrity:
+		_finish(false, "O carro não aguentou")
+		return
+	var step := current()
+	if following and is_instance_valid(person):
+		var gap: Vector3 = walker.global_position - person.position
+		gap.y = 0
+		if gap.length() > 1.3:
+			var move := gap.normalized() * minf(gap.length() - 1.2, 5.4 * delta)
+			person.position += move
+			person.rotation.y = atan2(move.x, move.z)
+			person.play("run" if gap.length() > 3.0 else "walk")
+		else:
+			person.play("idle")
+	match step["do"]:
+		"drive":
+			if not on_foot and here.distance_to(targets[0]) < 7.0 and speed < 8.0:
+				_next_stage()
+		"approach":
+			if on_foot and walker.global_position.distance_to(person.position) < 2.0:
+				following = true
+				_next_stage()
+		"board":
+			targets = [car.global_position]
+			if not on_foot:
+				_drop_person()
+				_next_stage()
+		"lose":
+			var near := false
+			for unit in police:
+				if unit.global_position.distance_to(here) < 55.0:
+					near = true
+			_clear_time = 0.0 if near else _clear_time + delta
+			if _clear_time > 4.0:
+				for unit in police:
+					unit.queue_free()
+				police.clear()
+				_next_stage()
+		"stop":
+			var bot = suspects[0]
+			var d: float = bot.global_position.distance_to(here)
+			if not on_foot and d < 5.5 and speed > 5.0:
+				bot.health -= 40.0 * delta * speed / 8.0
+			if bot.health <= 0:
+				_next_stage()
+
 func status() -> String:
 	if not active():
 		return "Modo livre: explore Porto Sul"
 	match data.type:
+		"OPERATION": return current().text
 		"REACH_ZONE": return "Faltam %d checkpoint(s)" % targets.size()
 		"EXTINGUISH": return "Focos ativos: %d  (segure ÁGUA)" % fires.filter(func(f): return f.power > 0).size()
 		"STOP_SUSPECTS": return "Suspeitos: %d  (sirene perto ou bata)" % suspects.filter(func(s): return s.health > 0).size()
@@ -164,6 +269,8 @@ func _physics_process(delta: float) -> void:
 			_finish(false, "Você foi detido")
 			return
 	match data.type:
+		"OPERATION":
+			_operation(delta, here, speed)
 		"REACH_ZONE":
 			if here.distance_to(targets[0]) < 6.0:
 				targets.remove_at(0)

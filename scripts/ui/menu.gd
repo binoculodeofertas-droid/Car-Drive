@@ -6,6 +6,7 @@ const Campaign := preload("res://scripts/data/campaign.gd")
 const Vehicles := preload("res://scripts/data/vehicles.gd")
 const Sky3D := preload("res://scripts/render/sky.gd")
 const Quality := preload("res://scripts/render/quality.gd")
+const Operations := preload("res://scripts/data/operations.gd")
 
 var main: Node
 var screen := "home"
@@ -25,7 +26,10 @@ func _ready() -> void:
 ## O pai é uma CanvasLayer, então o tamanho é ajustado aqui.
 func _fit() -> void:
 	size = get_viewport_rect().size
-	_center.size = size
+	# Na tela inicial os botões ficam à esquerda, com a cena 3D à direita.
+	var home := screen == "home"
+	_center.size = Vector2(size.x * 0.46, size.y) if home else size
+	color = Color(Look.INK, 0.08 if home else 0.82)
 
 func _process(_delta: float) -> void:
 	_fit()
@@ -37,6 +41,8 @@ func close() -> void:
 
 func open(name_of_screen: String) -> void:
 	screen = name_of_screen
+	if screen == "home":
+		main.showroom()
 	show()
 	modulate.a = 0.0
 	create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).tween_property(self, "modulate:a", 1.0, Look.FADE)
@@ -44,6 +50,7 @@ func open(name_of_screen: String) -> void:
 	match screen:
 		"home": _home()
 		"phases": _phases()
+		"operations": _operations()
 		"garage": _garage()
 		"settings": _settings()
 		"pause": _pause()
@@ -81,13 +88,38 @@ func _grid(columns: int) -> GridContainer:
 
 func _home() -> void:
 	_back = "home"
-	_label("PROTOCOLO CINZA", 76, Look.ACCENT)
-	_label("Porto Sul  •  %d créditos" % main.state.credits, 26, Look.MUTED)
-	_button(_box, "Campanha", func(): open("phases"))
-	_button(_box, "Modo livre", main.start_free)
-	_button(_box, "Garagem", func(): open("garage"))
-	_button(_box, "Configurações", func(): open("settings"))
-	_button(_box, "Sair", func(): get_tree().quit())
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", Look.box(Color(0.04, 0.06, 0.1, 0.86), 26))
+	_box.add_child(panel)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 7)
+	panel.add_child(list)
+	for row in [["PROTOCOLO", 40, Look.TEXT], ["CINZA", 64, Look.ACCENT], ["Porto Sul  •  %d créditos" % main.state.credits, 22, Look.MUTED]]:
+		_label(row[0], row[1], row[2])
+		var label := _box.get_child(_box.get_child_count() - 1)
+		_box.remove_child(label)
+		list.add_child(label)
+	_button(list, "OPERAÇÕES", func(): open("operations"), 420.0, 62.0)
+	_button(list, "Campanha", func(): open("phases"), 420.0, 56.0)
+	_button(list, "Explorar a cidade", main.start_free, 420.0, 56.0)
+	_button(list, "Garagem", func(): open("garage"), 420.0, 56.0)
+	_button(list, "Configurações", func(): open("settings"), 420.0, 56.0)
+	_button(list, "Sair", func(): get_tree().quit(), 420.0, 48.0)
+
+func _operations() -> void:
+	_back = "home"
+	_label("Operações", 46, Look.ACCENT)
+	_label("Difíceis, em várias etapas. Cada uma libera a próxima.", 22, Look.MUTED)
+	var open_next := true
+	for data: Dictionary in Operations.LIST:
+		var done: bool = main.state.done.has(data.id)
+		_button(_box, "%s%s  (+%d)\n%s" % ["✓ " if done else "", data.title, data.reward, data.about if open_next else "Conclua a operação anterior"],
+			main.start_operation.bind(data), 1150.0, 110.0, open_next)
+		var button: Button = _box.get_child(_box.get_child_count() - 1)
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		button.add_theme_font_size_override("font_size", 22)
+		open_next = done
+	_button(_box, "Voltar", func(): open("home"))
 
 func _phases() -> void:
 	_label("Fases", 46, Look.ACCENT)
@@ -172,6 +204,7 @@ func _settings() -> void:
 			["Tremor da tela: " + yes.call(s.shake), "shake", [false, true]],
 			["Mostrar FPS: " + yes.call(s.show_fps), "show_fps", [false, true]]]:
 		_button(grid, row[0], _cycle.bind(row[1], row[2]), 520.0)
+	_label("Pessoas: Microsoft Rocketbox (licença MIT, © 2020 Microsoft)", 18, Look.MUTED)
 	# Crédito exigido pela licença CC BY 4.0 do cupê.
 	_label("Cupê: \"Car Concept\", de Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH — CC BY 4.0 (modificado)\ncreativecommons.org/licenses/by/4.0", 18, Look.MUTED)
 	_button(_box, "Voltar", func(): open(_back))
@@ -190,7 +223,12 @@ func result(success: bool, text: String, data: Dictionary) -> void:
 	_clear()
 	_label("MISSÃO CONCLUÍDA" if success else "MISSÃO FALHOU", 58, Look.GOOD if success else Look.DANGER)
 	_label(text, 28)
-	if success and data.index + 1 < Campaign.PER_PHASE:
+	if data.get("type", "") == "OPERATION":
+		if not success:
+			_button(_box, "Tentar novamente", main.start_operation.bind(data))
+		else:
+			_button(_box, "Operações", func(): open("operations"))
+	elif success and data.index + 1 < Campaign.PER_PHASE:
 		_button(_box, "Próxima missão", main.start_mission.bind(Campaign.mission(data.phase, data.index + 1)))
 	elif not success:
 		_button(_box, "Tentar novamente", main.start_mission.bind(data))

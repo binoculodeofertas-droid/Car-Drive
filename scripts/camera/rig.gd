@@ -5,6 +5,7 @@ const MODES := ["PERTO", "LONGE", "CABINE", "CINEMA"]
 
 var car: VehicleBody3D
 var mode := 0
+var walker: CharacterBody3D
 var shake := 0.0
 var sensitivity := 1.0
 var _orbit := 0.0
@@ -32,6 +33,9 @@ func _follow(delta: float, instant: bool) -> void:
 	if not is_instance_valid(car) or not car.is_inside_tree():
 		return
 	_clock += delta
+	if is_instance_valid(walker):
+		_follow_walker(delta, instant)
+		return
 	var t := car.get_global_transform_interpolated()
 	var forward := Vector3(t.basis.z.x, 0, t.basis.z.z).normalized()
 	var rush := clampf(absf(car.forward_speed()) / 40.0, 0.0, 1.0)
@@ -47,6 +51,7 @@ func _follow(delta: float, instant: bool) -> void:
 		global_position = eye
 		look_at(eye + t.basis.z.rotated(Vector3.UP, _orbit) * 10.0 - Vector3.UP * 0.6)
 		fov = 75.0
+		near = 0.04
 		return
 	var portrait := get_viewport().get_visible_rect().size.aspect() < 1.0
 	var length: float = car.half_length
@@ -65,3 +70,20 @@ func _follow(delta: float, instant: bool) -> void:
 	look_at(look + forward * (4.0 if mode != 3 else 1.0))
 	var wide: float = 56.0 if mode == 3 else 66.0 + rush * 14.0
 	fov = wide if instant else lerpf(fov, wide, 1.0 - exp(-4.0 * delta))
+
+func _follow_walker(delta: float, instant: bool) -> void:
+	for part in car.body_parts:
+		part.visible = true
+	var t := walker.get_global_transform_interpolated()
+	var forward := Vector3(sin(walker.heading + _orbit), 0, cos(walker.heading + _orbit))
+	var look := t.origin + Vector3.UP * 1.45
+	var wanted := t.origin - forward * 3.4 + Vector3.UP * 2.2
+	var query := PhysicsRayQueryParameters3D.create(look, wanted, 1, [walker.get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit:
+		wanted = hit.position.lerp(look, 0.12)
+	global_position = wanted if instant else global_position.lerp(wanted, 1.0 - exp(-9.0 * delta))
+	look_at(look + forward * 1.5)
+	h_offset = 0.0
+	v_offset = 0.0
+	fov = 62.0

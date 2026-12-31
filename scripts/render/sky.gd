@@ -13,6 +13,7 @@ var choice := 0
 var raining := false
 var night := 0.0
 var _rain: CPUParticles3D
+var _flash := 0.0
 
 func _ready() -> void:
 	var sky := Sky.new()
@@ -25,6 +26,10 @@ func _ready() -> void:
 	env.tonemap_exposure = 0.95
 	env.tonemap_white = 1.6
 	env.fog_enabled = true
+	env.glow_intensity = 0.5
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.0
+	env.adjustment_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	var world := WorldEnvironment.new()
 	world.environment = env
@@ -78,6 +83,13 @@ func update(delta: float, around: Vector3) -> void:
 	material.ground_bottom_color = top
 	env.ambient_light_color = Color(0.48, 0.54, 0.8).lerp(Color(0.66, 0.68, 0.76), day)
 	env.ambient_light_energy = 0.6
+	# Gradação de cor: quente no entardecer, fria à noite, lavada na chuva.
+	env.adjustment_saturation = 0.82 if raining else lerpf(0.95, 1.12, day) + dusk * 0.1
+	env.adjustment_contrast = 1.04 + dusk * 0.05 + night * 0.04
+	_flash = maxf(0.0, _flash - delta * 6.0)
+	if raining and randf() < delta / 14.0:
+		_flash = 1.0
+	env.ambient_light_energy += _flash * 2.0
 	env.fog_light_color = horizon
 	env.fog_depth_begin = 45.0 if raining else 120.0
 	env.fog_depth_end = 260.0 if raining else 450.0

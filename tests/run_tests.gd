@@ -52,6 +52,63 @@ func _key(code: Key, pressed: bool) -> InputEventKey:
 	event.pressed = pressed
 	return event
 
+## Sai do carro, anda, volta e entra.
+func _foot() -> void:
+	main.missions.clear()
+	main.start_free()
+	await frames(60)
+	main.toggle_car()
+	await frames(20)
+	check(main.on_foot and main.walker.visible, "sai do carro")
+	var from: Vector3 = main.walker.global_position
+	Input.parse_input_event(_key(KEY_UP, true))
+	await frames(60)
+	Input.parse_input_event(_key(KEY_UP, false))
+	check(main.walker.global_position.distance_to(from) > 1.0, "personagem anda")
+	check(absf(main.walker.global_position.y) < 0.6, "personagem fica no chão")
+	main.walker.global_position = main.car.global_position + main.car.global_transform.basis.x * 2.0
+	await frames(3)
+	main.toggle_car()
+	await frames(3)
+	check(not main.on_foot and not main.walker.visible, "volta para o carro")
+
+## Cumpre cada operação levando o jogador ao alvo de cada etapa.
+func _operations() -> void:
+	for data in load("res://scripts/data/operations.gd").LIST:
+		main.start_operation(data)
+		await frames(40)
+		var m = main.missions
+		var credits: int = main.state.credits
+		for step in 30:
+			if not m.active():
+				break
+			m.car = main.car
+			var kind: String = m.current()["do"]
+			match kind:
+				"drive":
+					main.car.reset_to(m.targets[0] + Vector3.UP * 0.4, 0.0)
+					await frames(50)
+				"approach":
+					if not main.on_foot:
+						main.car.linear_velocity = Vector3.ZERO
+						main.toggle_car()
+						await frames(3)
+					main.walker.global_position = m.person.position + Vector3(1.0, 0.1, 0)
+					await frames(5)
+				"board":
+					main.walker.global_position = main.car.global_position + Vector3(2.0, 0, 0)
+					await frames(3)
+					main.toggle_car()
+					await frames(3)
+				"lose":
+					main.car.reset_to(Vector3(8, 0.4, 8) if m.police[0].global_position.x > 150 else Vector3(296, 0.4, 296), 0.0)
+					await frames(300)
+				"stop":
+					m.suspects[0].health = 0.0
+					await frames(5)
+			main.car.integrity = 100.0
+		check(not m.active() and main.state.credits > credits and main.state.done.has(data.id), "operação concluída: " + data.title)
+
 func _complete(data: Dictionary) -> bool:
 	main.start_mission(data)
 	await frames(5)
@@ -115,6 +172,17 @@ func _run() -> void:
 		main.apply_settings()
 		await frames(5)
 	check(true, "troca de qualidade e chuva")
+	_world()
+	await _foot()
+	main.state.settings.quality = 0
+	main.apply_settings()
+	await _operations()
 	DirAccess.remove_absolute("user://protocolo_cinza_mission_progress_v1.json")
 	print("FALHAS: %d" % fails)
 	quit(1 if fails else 0)
+
+func _world() -> void:
+	check(main.city.lakes.size() == 2, "há lagos na cidade")
+	var a: int = main.signals.state_of(0)
+	var b: int = main.signals.state_of(1)
+	check(a == 2 or b == 2, "semáforo nunca libera as duas direções")

@@ -13,7 +13,7 @@
 
 ## Limitações atuais
 - **Visual estilizado**, não fotorrealista. Os modelos são gratuitos (CC0).
-- **Sem personagens a pé**, pedestres, animações humanas ou entrada e saída do veículo.
+- Personagens a pé sem pulo, agachamento, escadas, ragdoll ou expressão facial; pedestres não atravessam ruas.
 - **Sem multiplayer** (LAN ou online). Salas online exigem um servidor.
 - Sem música local, rádio, voz (push-to-talk) e bodycam.
 - As 12 fases compartilham o mesmo mapa; os distritos não têm arquitetura própria.
@@ -29,8 +29,20 @@
 ## Visual realista (carros e cidade)
 - Carros, prédios e palmeiras CC0 gerados por IA: de perto há deformações, e alguns desenhos lembram marcas reais. Revise isso antes de publicar em loja.
 - O ônibus e o caminhão de carga ainda são os modelos simples; postes, semáforos e hidrantes também.
-- Ainda não há pedestres nem personagem a pé.
 - A fluidez com os modelos novos não foi medida em celular.
+
+## Pessoas, operações e efeitos
+
+- Personagem que sai e entra no carro, pedestres nas calçadas, cabine 3D com mãos no volante.
+- Três operações em várias etapas, liberadas em sequência.
+- Luzes de freio, faróis e setas; semáforos obedecidos pelo trânsito comum; dois lagos com ondas; poças com pingos, respingos e escapamento na chuva; palmeiras ao vento; ajuste de cor por horário, brilho (qualidade Alta) e relâmpagos.
+
+### Do documento de técnicas avançadas, o que não foi feito
+
+- O renderizador usado (compatível com mais celulares) não oferece reflexo em espaço de tela, iluminação global em tempo real, névoa volumétrica, espalhamento sob a pele nem TAA.
+- Não há motos, aviões nem barcos: faltam modelos e a física própria de cada um.
+- Não há streaming de mundo aberto, pontes, rodovias, ragdoll, paralaxe nas texturas nem áudio 3D com efeito Doppler.
+- Desempenho e aparência ainda não foram medidos em um celular real.
 
 ## Próximas etapas sugeridas
 1. Ajustes a partir do teste no celular
