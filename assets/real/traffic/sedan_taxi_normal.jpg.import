@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b7dp8en7t22rd"
-path="res://.godot/imported/sedan_taxi_normal.jpg-8e080e7a0e5928dd7fa25a1c557dfb2e.ctex"
+path.s3tc="res://.godot/imported/sedan_taxi_normal.jpg-8e080e7a0e5928dd7fa25a1c557dfb2e.s3tc.ctex"
+path.etc2="res://.godot/imported/sedan_taxi_normal.jpg-8e080e7a0e5928dd7fa25a1c557dfb2e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "4c5517ad0d02deb9659d285350d592fd"
@@ -14,15 +16,15 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/real/traffic/sedan_taxi_normal.jpg"
-dest_files=["res://.godot/imported/sedan_taxi_normal.jpg-8e080e7a0e5928dd7fa25a1c557dfb2e.ctex"]
+dest_files=["res://.godot/imported/sedan_taxi_normal.jpg-8e080e7a0e5928dd7fa25a1c557dfb2e.s3tc.ctex", "res://.godot/imported/sedan_taxi_normal.jpg-8e080e7a0e5928dd7fa25a1c557dfb2e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
@@ -33,5 +35,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=512
 detect_3d/compress_to=1

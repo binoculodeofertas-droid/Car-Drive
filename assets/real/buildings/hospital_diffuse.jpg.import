@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://iv4se4i4whne"
-path="res://.godot/imported/hospital_diffuse.jpg-2cea3e783292df0abe96c06b1db47959.ctex"
+path.s3tc="res://.godot/imported/hospital_diffuse.jpg-2cea3e783292df0abe96c06b1db47959.s3tc.ctex"
+path.etc2="res://.godot/imported/hospital_diffuse.jpg-2cea3e783292df0abe96c06b1db47959.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5aa70659705c5798dcf517b625b5455e"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/real/buildings/hospital_diffuse.jpg"
-dest_files=["res://.godot/imported/hospital_diffuse.jpg-2cea3e783292df0abe96c06b1db47959.ctex"]
+dest_files=["res://.godot/imported/hospital_diffuse.jpg-2cea3e783292df0abe96c06b1db47959.s3tc.ctex", "res://.godot/imported/hospital_diffuse.jpg-2cea3e783292df0abe96c06b1db47959.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
@@ -33,5 +35,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=512
 detect_3d/compress_to=1

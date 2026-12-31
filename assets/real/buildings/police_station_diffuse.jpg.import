@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://gq8q3oitqhec"
-path="res://.godot/imported/police_station_diffuse.jpg-ab08e2864f1bf2527018fe930fa7186c.ctex"
+path.s3tc="res://.godot/imported/police_station_diffuse.jpg-ab08e2864f1bf2527018fe930fa7186c.s3tc.ctex"
+path.etc2="res://.godot/imported/police_station_diffuse.jpg-ab08e2864f1bf2527018fe930fa7186c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c5fdf89a6c78ad598a7546711f04a803"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/real/buildings/police_station_diffuse.jpg"
-dest_files=["res://.godot/imported/police_station_diffuse.jpg-ab08e2864f1bf2527018fe930fa7186c.ctex"]
+dest_files=["res://.godot/imported/police_station_diffuse.jpg-ab08e2864f1bf2527018fe930fa7186c.s3tc.ctex", "res://.godot/imported/police_station_diffuse.jpg-ab08e2864f1bf2527018fe930fa7186c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
@@ -33,5 +35,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=512
 detect_3d/compress_to=1

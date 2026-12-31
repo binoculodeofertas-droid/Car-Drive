@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dmnpopn7c7y27"
-path="res://.godot/imported/skyscraper_office_diffuse.jpg-ee627040d75d98f62ecd90cd6bd79127.ctex"
+path.s3tc="res://.godot/imported/skyscraper_office_diffuse.jpg-ee627040d75d98f62ecd90cd6bd79127.s3tc.ctex"
+path.etc2="res://.godot/imported/skyscraper_office_diffuse.jpg-ee627040d75d98f62ecd90cd6bd79127.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d43f23d4f748f0fd96f415b0aaded985"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/real/buildings/skyscraper_office_diffuse.jpg"
-dest_files=["res://.godot/imported/skyscraper_office_diffuse.jpg-ee627040d75d98f62ecd90cd6bd79127.ctex"]
+dest_files=["res://.godot/imported/skyscraper_office_diffuse.jpg-ee627040d75d98f62ecd90cd6bd79127.s3tc.ctex", "res://.godot/imported/skyscraper_office_diffuse.jpg-ee627040d75d98f62ecd90cd6bd79127.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
@@ -33,5 +35,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=512
 detect_3d/compress_to=1
