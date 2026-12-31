@@ -83,6 +83,8 @@ func _grid(columns: int) -> GridContainer:
 func _home() -> void:
 	_back = "home"
 	_label("PROTOCOLO CINZA", 76, Look.ACCENT)
+	_label("ATUALIZACAO NOVA — MUNDO ABERTO", 24, Look.GOOD)
+	_label("Personagem  •  Pedestres  •  Moto  •  Avião  •  Lancha  •  Helicóptero  •  LAN", 18, Look.MUTED)
 	_label("Porto Sul  •  %d créditos" % main.state.credits, 26, Look.MUTED)
 	_button(_box, "Campanha", func(): open("phases"))
 	_button(_box, "Modo livre", main.start_free)
